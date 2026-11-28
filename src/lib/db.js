@@ -1,12 +1,12 @@
 import { db, auth } from '../firebase';
 import {
   collection, doc, addDoc, updateDoc, deleteDoc, setDoc, getDoc, getDocs, writeBatch, deleteField,
-  onSnapshot, query, orderBy, where, limit, serverTimestamp, Timestamp, arrayUnion, arrayRemove,
+  onSnapshot, query, orderBy, where, limit, serverTimestamp, Timestamp, arrayUnion, arrayRemove, FieldPath,
 } from 'firebase/firestore';
 import { nextFutureRecurrence } from './recurrence';
 import { tsMs } from './util';
 import { buildTaskDoc, assignedNotification } from './taskDoc';
-import { buildMurmurDoc, againDoc } from './murmurUtil';
+import { buildMurmurDoc, againDoc, normalizeMurmur, legacyRatingRoot } from './murmurUtil';
 import { epAtPatch } from './seasons';
 import { cleanEventData } from './calendar';
 import { reportError } from './toast';
@@ -407,10 +407,10 @@ export function subscribeMurmur(cb) {
   return mergeSubs([
     query(murmurCol, where('status', '==', 'want')),
     query(murmurCol, where('doneAt', '>=', since)),
-  ], cb, newestFirst);
+  ], (list) => cb(list.map(normalizeMurmur)), newestFirst);
 }
 export function subscribeMurmurDone(cb) {
-  return listen(query(murmurCol, where('status', '==', 'done')), (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data() }))));
+  return listen(query(murmurCol, where('status', '==', 'done')), (snap) => cb(snap.docs.map((d) => normalizeMurmur({ id: d.id, ...d.data() }))));
 }
 export async function addMurmur(data) {
   const item = buildMurmurDoc(data, { serverTimestamp });
@@ -436,14 +436,18 @@ export async function toggleMurmurWant(item, uid) {
   return updateDoc(doc(db, 'murmur', item.id), { wantedBy: has ? arrayRemove(uid) : arrayUnion(uid) });
 }
 // Отметить просмотренным (если ещё нет) и/или поставить свою оценку.
+// uid — email с точками, поэтому ключ оценки — FieldPath, а не строка `ratings.${uid}`
+// (строку Firestore режет по точкам). Заодно убираем старую разрезанную ветку.
 export async function rateMurmur(item, uid, rating, review) {
-  const patch = { [`ratings.${uid}`]: rating, [`reviews.${uid}`]: review || '' };
+  const pairs = [new FieldPath('ratings', uid), rating, new FieldPath('reviews', uid), review || ''];
+  const root = legacyRatingRoot(uid);
+  if (root) pairs.push(new FieldPath('ratings', root), deleteField(), new FieldPath('reviews', root), deleteField());
   if (item.status !== 'done') {
-    patch.status = 'done';
-    patch.doneAt = Timestamp.now(); // см. closeWithRecurrence — нужен сразу для запроса «недавно просмотренные»
-    patch.doneBy = uid;
+    // doneAt — Timestamp.now(), см. closeWithRecurrence: нужен сразу для запроса «недавно просмотренные»
+    pairs.push('status', 'done', 'doneAt', Timestamp.now(), 'doneBy', uid);
   }
-  return updateDoc(doc(db, 'murmur', item.id), patch);
+  const [field, value, ...rest] = pairs;
+  return updateDoc(doc(db, 'murmur', item.id), field, value, ...rest);
 }
 // Серии сериала (см. lib/seasons.js). Отметка общая — смотрим вместе.
 // epAt — когда отмечена каждая серия: за серии этой недели в игре даются монеты.

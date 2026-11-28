@@ -245,7 +245,7 @@ function MurmurCard({ item, me, partner, userOf, K, onRate, onEdit, onEpisodes }
             : <button className="btn btn-sm btn-ghost" onClick={(e) => { e.stopPropagation(); onRate(); }}>Изменить</button>}
         </div>
       )}
-      {done && Object.entries(item.reviews || {}).filter(([, v]) => v).map(([u, v]) => {
+      {done && Object.entries(item.reviews || {}).filter(([, v]) => typeof v === 'string' && v).map(([u, v]) => {
         const x = userOf(u);
         return <div key={u} className="murmur-review"><Avatar email={x.email} avatar={x.avatar} /> «{v}»</div>;
       })}

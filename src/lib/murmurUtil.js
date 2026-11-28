@@ -3,6 +3,27 @@ export function murmurAwaitingMe(items, uid) {
   return items.filter((x) => x.status === 'done' && x.ratings?.[uid] == null).length;
 }
 
+// Оценки и отзывы лежат по email: { 'a@gmail.com': 8 }. Раньше они писались
+// путём `ratings.${email}`, и Firestore резал email по точкам — в базе
+// оказывалось { 'a@gmail': { com: 8 } }. Склеиваем такие ветки обратно в email;
+// ключ, записанный уже правильно, важнее старого вложенного.
+function flatByUser(map) {
+  if (!map || typeof map !== 'object') return {};
+  const out = {};
+  const isBranch = (v) => v && typeof v === 'object' && !Array.isArray(v);
+  const walk = (obj, prefix) => Object.entries(obj).forEach(([k, v]) => {
+    if (isBranch(v)) walk(v, `${prefix}.${k}`); else out[`${prefix}.${k}`] = v;
+  });
+  Object.entries(map).forEach(([k, v]) => { if (isBranch(v)) walk(v, k); });
+  Object.entries(map).forEach(([k, v]) => { if (!isBranch(v)) out[k] = v; }); // прямые ключи — поверх старых
+  return out;
+}
+export function normalizeMurmur(item) {
+  return { ...item, ratings: flatByUser(item.ratings), reviews: flatByUser(item.reviews) };
+}
+// Корень старой «разрезанной» ветки для этого email: 'a@gmail' из 'a@gmail.com'.
+export const legacyRatingRoot = (uid) => (String(uid).includes('.') ? String(uid).split('.')[0] : null);
+
 // Новая запись Мурмура — общая для приложения и расширения Chrome.
 // serverTimestamp передаётся снаружи (у firestore и firestore/lite он свой).
 // poster / year / source заполняет расширение, когда берёт фильм или игру со страницы;

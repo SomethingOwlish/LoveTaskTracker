@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { againDoc, murmurTitle, wantOrder, sameMurmur } from '../src/lib/murmurUtil.js';
+import { againDoc, murmurTitle, wantOrder, sameMurmur, normalizeMurmur, legacyRatingRoot, murmurAwaitingMe } from '../src/lib/murmurUtil.js';
 
 const ts = () => 'TS';
 describe('Мурмур: повторить', () => {
@@ -45,5 +45,29 @@ describe('Мурмур: та же ли это запись', () => {
   it('ID базы решает за всех', () => {
     expect(sameMurmur({ extId: 'tmdb:movie:1', kind: 'movie', title: 'А', year: 1 }, { extId: 'tmdb:movie:1', kind: 'movie', title: 'Б', year: 2 })).toBe(true);
     expect(sameMurmur({ extId: 'tmdb:movie:1', ...dune84 }, { extId: 'tmdb:movie:2', ...dune84 })).toBe(false);
+  });
+});
+
+describe('Мурмур: оценки по email', () => {
+  it('склеивает оценки, разрезанные Firestore по точкам email', () => {
+    const raw = {
+      status: 'done',
+      ratings: { 'owl@gmail': { com: 8 }, 'goose@gmail': { com: 9 } },
+      reviews: { 'goose@gmail': { com: 'класс' }, 'owl@gmail': { com: '' } },
+    };
+    const x = normalizeMurmur(raw);
+    expect(x.ratings).toEqual({ 'owl@gmail.com': 8, 'goose@gmail.com': 9 });
+    expect(x.reviews).toEqual({ 'goose@gmail.com': 'класс', 'owl@gmail.com': '' });
+    expect(murmurAwaitingMe([x], 'owl@gmail.com')).toBe(0);
+  });
+  it('новый правильный ключ важнее старой ветки; точки в имени тоже', () => {
+    const x = normalizeMurmur({ ratings: { 'a.b@gmail': { com: 3 }, 'a.b@gmail.com': 7 }, reviews: { a: { 'b@gmail': { com: 'ok' } } } });
+    expect(x.ratings).toEqual({ 'a.b@gmail.com': 7 });
+    expect(x.reviews).toEqual({ 'a.b@gmail.com': 'ok' });
+  });
+  it('пустые карты и корень для удаления', () => {
+    expect(normalizeMurmur({}).ratings).toEqual({});
+    expect(legacyRatingRoot('owl@gmail.com')).toBe('owl@gmail');
+    expect(legacyRatingRoot('nodots')).toBe(null);
   });
 });
