@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { subscribeUserState, saveGame, saveUserState, subscribeMoods, subscribeMurmur, subscribeSteps } from '../lib/db';
 import { subscribeTxCreatedSince } from '../lib/budget';
+import { subscribeCooksSince, subscribePlan } from '../lib/food';
 import { toast, reportError } from '../lib/toast';
 import { Sheet } from './Sheet';
 import { Avatar } from './Avatar';
@@ -357,11 +358,15 @@ export function GameView({ tasks, me, users }) {
   useEffect(() => subscribeMurmur(setMedia), []);
   useEffect(() => subscribeTxCreatedSince(weekStart(), setTx), [week]);
   useEffect(() => subscribeSteps(me.uid, week, dayStr(new Date(weekStart().getTime() + 6 * 864e5)), setSteps), [week, me.uid]);
-  const sourcesReady = moods !== null && media !== null && tx !== null && steps !== null;
+  const [cooks, setCooks] = useState(null);
+  const [foodPlan, setFoodPlan] = useState(undefined);
+  useEffect(() => subscribeCooksSince(weekStart(), setCooks), [week]);
+  useEffect(() => subscribePlan(week, setFoodPlan), [week]);
+  const sourcesReady = moods !== null && media !== null && tx !== null && steps !== null && cooks !== null && foodPlan !== undefined;
 
   const rewards = useMemo(
-    () => rewardsFor({ tasks, moods: moods || [], media: media || [], tx: tx || [], steps: steps || [] }, me.uid, weekStart()),
-    [tasks, moods, media, tx, steps, me.uid],
+    () => rewardsFor({ tasks, moods: moods || [], media: media || [], tx: tx || [], steps: steps || [], food: { cooks: cooks || [], plan: foodPlan || null } }, me.uid, weekStart()),
+    [tasks, moods, media, tx, steps, cooks, foodPlan, me.uid],
   );
 
   const stored = state?.game;
@@ -697,6 +702,7 @@ export function GameView({ tasks, me, users }) {
           <div className="pm-income"><span><i className="fa-solid fa-face-smile" /> Настроение <span className="dim">· {rewards.mood.days} из 7 дней{rewards.mood.pairDays ? `, вместе ${rewards.mood.pairDays}` : ''}</span></span><b><i className="fa-solid fa-coins" /> {rewards.mood.coins}</b></div>
           <div className="pm-income"><span><i className="fa-solid fa-film" /> Мурмур <span className="dim">· {rewards.media.list.length}{rewards.media.episodes ? `, серий ${rewards.media.episodes}` : ''}</span></span><b><i className="fa-solid fa-coins" /> {rewards.media.coins}</b></div>
           <div className="pm-income"><span><i className="fa-solid fa-wallet" /> Бюджет <span className="dim">· {rewards.budget.days} дн.{rewards.budget.receipts ? `, чеков ${rewards.budget.receipts}` : ''}</span></span><b><i className="fa-solid fa-coins" /> {rewards.budget.coins}</b></div>
+          <div className="pm-income"><span><i className="fa-solid fa-bowl-food" /> Еда <span className="dim">· {rewards.food.dishes.length ? `блюд ${rewards.food.dishes.length}` : 'не готовили'}{rewards.food.checkDays ? `, ревизий ${rewards.food.checkDays}` : ''}</span></span><b><i className="fa-solid fa-coins" /> {rewards.food.coins}</b></div>
           <div className="pm-income"><span><i className="fa-solid fa-shoe-prints" /> Шаги <span className="dim">· {rewards.steps.days.length ? rewards.steps.days.map((d) => `${Math.round(d.steps / 100) / 10}к`).join(', ') : 'нет данных'}</span></span><b><i className="fa-solid fa-coins" /> {rewards.steps.coins}</b></div>
           <p className="hint">
             Задача — 1 монета, с подзадачами — монета за каждую подзадачу; важная или срочная — ещё +2; закрыта в срок — ещё +1.

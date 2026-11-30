@@ -18,6 +18,7 @@ import { convertInput, inputOf } from '../lib/budgetMath';
 import { RecurringList, LimitsSheet, MonthsChart } from './BudgetExtras';
 import { USERS } from '../config';
 import { Wishlist } from './Wishlist';
+import { FoodView } from './FoodView';
 import { processReceiptPhoto } from '../lib/receipt';
 import { parseMoney, toDate, dayKey, fmtDate, fmtWeekday, isSameDay, uid6 } from '../lib/util';
 
@@ -103,6 +104,8 @@ export function BudgetView({ me, userOf }) {
   const [showReceipts, setShowReceipts] = useState(false);
   const [projectOpen, setProjectOpen] = useState(null);
   const [limitsOpen, setLimitsOpen] = useState(false);
+  const [food, setFood] = useState(() => loadPref('budgetFood', false));
+  const openFood = (v) => { setFood(v); savePref('budgetFood', v); };
 
   const activeWallets = wallets.filter((w) => !w.archived);
   const balances = useMemo(() => walletBalances(wallets), [wallets]);
@@ -114,11 +117,14 @@ export function BudgetView({ me, userOf }) {
     base: BASE, fx, settings, recurring,
     walletCur: (id) => curOf(wallets.find((w) => w.id === id), BASE),
     openLimits: () => setLimitsOpen(true),
+    openFood: () => openFood(true),
     openTx: (tx, initial) => setTxSheet({ tx, initial }),
     openWallet: setWalletSheet,
     openReceipts: () => setShowReceipts(true),
     openProject: setProjectOpen,
   };
+
+  if (food) return <FoodView me={me} onBack={() => openFood(false)} />;
 
   return (
     <div>
@@ -340,6 +346,11 @@ function Overview({ ctx, newReceipts }) {
       </div>
 
       <QuickActions ctx={ctx} />
+
+      <button type="button" className="banner food-banner" onClick={ctx.openFood}>
+        <i className="fa-solid fa-bowl-food" /> Еда: план недели, холодильник, покупки
+        <span className="spacer" /><i className="fa-solid fa-chevron-right" />
+      </button>
 
       {newReceipts.length > 0 && (
         <button type="button" className="banner" onClick={ctx.openReceipts}>
