@@ -20,6 +20,7 @@
 import SPECIES from './species.json';
 import GIANTS from './giants.json';
 import { stepCoins } from '../lib/steps.js';
+import { foodRewards } from '../lib/foodMath.js';
 
 export { SPECIES, GIANTS, stepCoins };
 export const BY_ID = Object.fromEntries(SPECIES.map((s) => [s.id, s]));
@@ -279,7 +280,9 @@ export function makePack(seed, giant) {
    · Мурмур — фильм 3, досмотренный сериал 1, пройденная игра 10
      (игры бывают огромные), +1 за свой отзыв; серия сериала — 0,5
      (за неделю округляется вниз, отметка серий общая);
-   · бюджет — 1 за каждый день, когда что-то внесено, +1 за разобранный чек. */
+   · бюджет — 1 за каждый день, когда что-то внесено, +1 за разобранный чек;
+   · еда — см. FOOD_REWARD в lib/foodMath.js (блюдо 8 и т.д.); задача
+     «Покупки» даёт фиксированные 5 через поле reward. */
 
 export const REWARD = { item: 1, hot: 2, onTime: 1, moodDay: 1, moodWeek: 1, moodPair: 2, movie: 3, media: 1, game: 10, episode: 0.5, review: 1, budgetDay: 1, receipt: 1 };
 
@@ -291,6 +294,7 @@ function msOf(ts) {
 }
 
 export function taskReward(t) {
+  if (typeof t.reward === 'number') return t.reward;
   const imp = t.priorityMatrix?.importance ?? 0;
   const urg = t.priorityMatrix?.urgency ?? 0;
   const items = (t.checklist || []).length;
@@ -325,7 +329,7 @@ function closedBy(tasks, uid, since) {
 
 export const NEW_RULES_WEEK = '2026-11-23'; // с этой недели — только новые правила
 
-export function rewardsFor({ tasks = [], moods = [], media = [], tx = [], steps = [] }, uid, from) {
+export function rewardsFor({ tasks = [], moods = [], media = [], tx = [], steps = [], food = {} }, uid, from) {
   const since = from.getTime();
   const fromKey = dayStr(from);
 
@@ -363,8 +367,12 @@ export function rewardsFor({ tasks = [], moods = [], media = [], tx = [], steps 
     .sort((a, b) => (a.day < b.day ? -1 : 1));
   const stepCoinsSum = stepDays.reduce((n, d) => n + d.coins, 0);
 
+  // еда: готовка, список на неделю, бюджет покупок, ревизия холодильника
+  const foodR = foodRewards(food, uid, since);
+
   return {
-    coins: taskCoins + moodCoins + mediaCoins + budgetCoins + stepCoinsSum,
+    coins: taskCoins + moodCoins + mediaCoins + budgetCoins + stepCoinsSum + foodR.coins,
+    food: foodR,
     list,
     tasks: taskCoins,
     mood: { days: moodDays, pairDays, coins: moodCoins },
