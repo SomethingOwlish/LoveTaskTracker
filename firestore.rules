@@ -167,6 +167,10 @@ service cloud.firestore {
     match /foodPrices/{id} {
       allow read, write: if allowed();
     }
+    // свои продукты (которых нет в справочнике)
+    match /foodProducts/{id} {
+      allow read, write: if allowed();
+    }
     match /foodRecipes/{id} {
       allow read, delete: if allowed();
       allow create, update: if allowed() && shortText(request.resource.data.title, 200)

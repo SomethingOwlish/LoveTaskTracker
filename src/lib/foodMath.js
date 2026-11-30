@@ -241,3 +241,92 @@ export function foodRewards({ cooks = [], plan = null } = {}, uid, since) {
     dishes, cookCoins, planCoins, budgetBonus, checkDays, checkCoins, fullWeek,
   };
 }
+
+/* ---------- Распознавание продуктов ----------
+   «курица 1 кг, 6 яиц, сыр, 2 огурца» → [{ raw, name, n, unit, product, options, q }].
+   Слова сравниваются по основе (без окончаний), плюс бытовые синонимы
+   из aliases справочника: «картошка» → Картофель, «яиц» → Яйца. */
+export const norm = (s) => String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-яčćšđž0-9\s-]/gi, ' ').replace(/\s+/g, ' ').trim();
+const ENDINGS = ['ями', 'ами', 'ого', 'его', 'ому', 'ему', 'ыми', 'ими', 'ов', 'ев', 'ей', 'ой', 'ий', 'ый', 'ая', 'яя', 'ое', 'ее', 'ые', 'ие', 'ых', 'их', 'ам', 'ям', 'ах', 'ях', 'ок', 'ек', 'ки', 'ка', 'ку', 'ца', 'цы', 'ец', 'а', 'я', 'ы', 'и', 'у', 'ю', 'о', 'е', 'ь', 'й'];
+export function stem(w) {
+  const x = norm(w);
+  for (const e of ENDINGS) {
+    if (x.length - e.length >= 3 && x.endsWith(e)) return x.slice(0, -e.length);
+  }
+  return x;
+}
+const wordsOf = (s) => norm(s).split(/[\s-]+/).filter((w) => w.length >= 2);
+const sameStem = (a, b) => a.length >= 3 && b.length >= 3 ? (a.startsWith(b) || b.startsWith(a)) : a === b;
+
+// Подходящие продукты для запроса, лучшие первыми.
+export function findProducts(query, products, max = 6) {
+  const q = norm(query);
+  const qStems = wordsOf(q).map(stem);
+  if (!qStems.length) return [];
+  const scored = [];
+  products.forEach((p, order) => {
+    let best = 0;
+    const terms = [[p.name, 30], [p.sr, 10], ...(p.aliases || []).map((a) => [a, 20])];
+    terms.forEach(([t, weight], ti) => {
+      if (!t) return;
+      const nt = norm(t);
+      if (nt === q) { best = Math.max(best, 100 + weight); return; }
+      const tStems = wordsOf(nt).map(stem);
+      const hit = qStems.every((s) => tStems.some((ts) => sameStem(s, ts)));
+      if (!hit) return;
+      const first = sameStem(qStems[0], tStems[0]) ? 15 : 0;
+      best = Math.max(best, 50 + weight + first - tStems.length * 2 - (ti > 0 ? 1 : 0));
+    });
+    if (best > 0) scored.push({ p, s: best, order });
+  });
+  scored.sort((a, b) => b.s - a.s || a.order - b.order);
+  return scored.slice(0, max).map((x) => x.p);
+}
+
+const UNIT_RE = /(\d+(?:[.,]\d+)?)\s*(кг|килограмм\S*|кило|гр\S*|г|мл|миллилитр\S*|л|литр\S*|шт\S*|уп\S*|пач\S*|банк\S*|пакет\S*)?(?=\s|$)/i;
+function unitKind(u) {
+  if (!u) return null;
+  const x = u.toLowerCase();
+  if (/^(кг|кило)/.test(x)) return 'kg';
+  if (/^(мл|миллилитр)/.test(x)) return 'ml';
+  if (/^(л|литр)/.test(x)) return 'l';
+  if (/^г/.test(x)) return 'g';
+  if (/^шт/.test(x)) return 'pcs';
+  return 'pack';
+}
+
+// Сколько это в единицах продукта. n — число из текста (или null), kind — его единица.
+export function qtyFor(p, n, kind) {
+  if (!p) return n || 1;
+  if (n == null) return p.pack; // без количества — одна упаковка
+  if (kind === 'kg' || kind === 'l') return p.unit === 'pcs' ? n : n * 1000;
+  if (kind === 'g' || kind === 'ml') return p.unit === 'pcs' ? Math.max(1, Math.round(n / (p.piece || 50))) : n;
+  if (kind === 'pack') return n * p.pack;
+  if (kind === 'pcs' || p.unit === 'pcs') return p.unit === 'pcs' ? n : n * (p.piece || p.pack);
+  // голое число: «2 огурца» — штуки, «500 фарша» — граммы, «2 молока» — упаковки
+  if (p.piece) return n < 20 ? n * p.piece : n;
+  return n <= 10 ? n * p.pack : n;
+}
+
+export function parseFoodText(text, products) {
+  return String(text || '').split(/[;\n]+|,(?!\d)|\s+и\s+/).map((raw) => raw.trim()).filter(Boolean).map((raw) => {
+    const m = raw.match(UNIT_RE);
+    const n = m ? Number(m[1].replace(',', '.')) : null;
+    const kind = m ? unitKind(m[2]) : null;
+    const name = norm(m ? raw.replace(m[0], ' ') : raw).replace(/^(пол|немного|чуть|ещ[её])\s+/, '');
+    const options = name ? findProducts(name, products) : [];
+    const product = options[0] || null;
+    return { raw, name, n, kind, product, options, q: qtyFor(product, n, kind) };
+  }).filter((x) => x.name);
+}
+
+// Свой продукт, которого нет в справочнике.
+export function customProduct(name, kind) {
+  const clean = String(name || '').trim().replace(/\s+/g, ' ');
+  const unit = kind === 'kg' || kind === 'g' ? 'g' : kind === 'l' || kind === 'ml' ? 'ml' : 'pcs';
+  const slug = norm(clean).replace(/\s+/g, '_').slice(0, 40);
+  return {
+    id: `u_${slug}`, name: clean[0].toUpperCase() + clean.slice(1), sr: '', unit,
+    pack: unit === 'pcs' ? 1 : unit === 'g' ? 500 : 1000, price: 0, aisle: 'other', custom: true,
+  };
+}

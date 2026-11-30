@@ -1369,3 +1369,11 @@ textarea.title-input { min-height: 0; resize: vertical; }
 .food-filter { flex-wrap: nowrap; overflow-x: auto; margin-bottom: 8px; padding-bottom: 2px; scrollbar-width: none; }
 .food-filter::-webkit-scrollbar { display: none; }
 .food-filter .chip.pick { flex: none; font-size: 12.5px; padding: 6px 11px; min-height: 32px; }
+.food-input { padding: 12px; }
+.food-input textarea { margin-bottom: 8px; }
+.food-parse-row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; font-size: 13.5px; }
+.food-parse-row > select:first-child, .food-parse-new { flex: 1; min-width: 0; }
+.food-parse-new { color: var(--accent); }
+.food-parse-q { flex: none; width: 70px; text-align: right; }
+.food-parse-u { flex: none; width: 54px; text-align: center; }
+.food-parse-row .input { padding: 8px; font-size: 13.5px; }

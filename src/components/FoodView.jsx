@@ -7,7 +7,7 @@ import { fmtCur } from '../lib/currency';
 import { parseMoney, uid6 } from '../lib/util';
 import { subscribeTxRange, subscribeWallets } from '../lib/budget';
 import {
-  PRODUCTS, RECIPES, subscribePlan, subscribeStats, subscribePantry, subscribePrices, subscribeOwnRecipes,
+  PRODUCTS, RECIPES, subscribePlan, subscribeStats, subscribePantry, subscribePrices, subscribeOwnRecipes, subscribeCustomProducts, addToPantry,
   savePlan, setPantryItem, markPantryCheck, setPrice, saveOwnRecipe, deleteOwnRecipe,
   createShoppingTask, refreshShoppingTask, markBought, markCooked,
 } from '../lib/food';
@@ -15,6 +15,7 @@ import {
   DEVICES, MEALS, TAGS, AISLES, FOOD_REWARD, TREATS_CAT, FOOD_CAT, DEFAULT_BUDGET, DEFAULT_TREATS,
   productIndex, fmtQty, fmtPack, recipeCost, glutenRisks, coverage, needFor, shoppingList, groupByAisle,
   foodBudget, rankRecipes, filterRecipes, agoLabel, isComplex, weekKey, weekStartOf, dayStr, msOf,
+  findProducts, parseFoodText, qtyFor, customProduct,
 } from '../lib/foodMath';
 
 const din = (n) => fmtCur(Math.round(n || 0), 'RSD');
@@ -29,6 +30,7 @@ export function FoodView({ me, onBack }) {
   const [stats, setStats] = useState({});
   const [prices, setPrices] = useState({});
   const [own, setOwn] = useState([]);
+  const [custom, setCustom] = useState([]);
   const [tx, setTx] = useState([]);
   const [wallets, setWallets] = useState([]);
   useEffect(() => {
@@ -36,7 +38,7 @@ export function FoodView({ me, onBack }) {
     const to = new Date(from.getTime() + 7 * 864e5);
     const u = [
       subscribePlan(week, setPlan), subscribePantry(setPantry), subscribeStats(setStats), subscribePrices(setPrices),
-      subscribeOwnRecipes(setOwn), subscribeTxRange(from, to, setTx), subscribeWallets(setWallets),
+      subscribeOwnRecipes(setOwn), subscribeCustomProducts(setCustom), subscribeTxRange(from, to, setTx), subscribeWallets(setWallets),
     ];
     return () => u.forEach((f) => f());
   }, [week]);
@@ -44,7 +46,8 @@ export function FoodView({ me, onBack }) {
   const [tab, setTabState] = useState(() => loadPref('foodTab', 'week'));
   const setTab = (t) => { setTabState(t); savePref('foodTab', t); };
 
-  const idx = useMemo(() => productIndex(PRODUCTS, prices), [prices]);
+  const products = useMemo(() => [...PRODUCTS, ...custom], [custom]);
+  const idx = useMemo(() => productIndex(products, prices), [products, prices]);
   const recipes = useMemo(() => [...RECIPES, ...own], [own]);
   const byId = useMemo(() => Object.fromEntries(recipes.map((r) => [r.id, r])), [recipes]);
   const p = plan || { week, meals: [], budget: DEFAULT_BUDGET, treats: DEFAULT_TREATS };
@@ -61,7 +64,7 @@ export function FoodView({ me, onBack }) {
   const removeMeal = (id) => savePlan(week, { meals: meals.filter((m) => m.id !== id) }).catch(reportError);
 
   const ctx = {
-    me, week, plan: p, meals, pantry, stats, idx, recipes, byId, list, tx, wallets,
+    me, week, plan: p, meals, pantry, stats, idx, products, recipes, byId, list, tx, wallets,
     addMeal, removeMeal, openRecipe: setOpen, cook: (recipe, mealId) => setCook({ recipe, mealId }), setTab,
   };
 
@@ -354,7 +357,7 @@ function RecipeEditor({ ctx, recipe, onClose }) {
   const [steps, setSteps] = useState((recipe?.steps || []).join('\n'));
   const [pick, setPick] = useState('');
   const toggle = (arr, set, v) => set(arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
-  const found = pick.trim().length >= 2 ? PRODUCTS.filter((x) => x.name.toLowerCase().includes(pick.trim().toLowerCase())).slice(0, 6) : [];
+  const found = pick.trim().length >= 2 ? findProducts(pick, ctx.products) : [];
   const save = () => {
     if (!title.trim() || !ings.length) return;
     saveOwnRecipe(recipe?.own ? recipe.id : null, {
@@ -411,24 +414,15 @@ function RecipeEditor({ ctx, recipe, onClose }) {
 /* ---------- Холодильник ---------- */
 function FridgeTab({ ctx }) {
   const { pantry, idx, me, plan } = ctx;
-  const [pick, setPick] = useState('');
   const have = Object.entries(pantry).filter(([id, v]) => v.q > 0 && idx[id]).map(([id, v]) => ({ ...idx[id], q: v.q }));
-  const found = pick.trim().length >= 2 ? PRODUCTS.filter((x) => x.name.toLowerCase().includes(pick.trim().toLowerCase())).slice(0, 8) : [];
   const today = dayStr(new Date());
   const checked = (plan.checks || []).includes(`${me.uid}|${today}`);
   const step = (x) => (x.unit === 'pcs' ? 1 : x.pack >= 500 ? 100 : 50);
 
   return (
     <div>
-      <p className="hint">Отметь, что есть дома — рецепты, которые из этого получаются, поднимутся выше, а в покупки попадёт только недостающее. Купленное и приготовленное учитывается само.</p>
-      <input className="input mb" value={pick} onChange={(e) => setPick(e.target.value)} placeholder="Добавить продукт: начни писать…" />
-      {found.length > 0 && (
-        <div className="chips mb">
-          {found.map((x) => <button key={x.id} type="button" className="chip pick" onClick={() => { setPantryItem(x.id, (pantry[x.id]?.q || 0) + x.pack).catch(reportError); setPick(''); }}>
-            + {x.name} <span className="dim">{fmtPack(x)}</span>
-          </button>)}
-        </div>
-      )}
+      <p className="hint">Напиши, что есть дома, — рецепты из этого поднимутся выше, а в покупки попадёт только недостающее. Купленное и приготовленное учитывается само.</p>
+      <FridgeInput ctx={ctx} />
       {have.length === 0 && <p className="empty" style={{ padding: 20 }}>Холодильник пуст — или его ещё не заполнили.</p>}
       {groupByAisle(have).map((g) => (
         <div key={g.aisle}>
@@ -448,6 +442,72 @@ function FridgeTab({ ctx }) {
         onClick={() => markPantryCheck(me.uid).then(() => toast(`Ревизия засчитана: +${FOOD_REWARD.check}`)).catch(reportError)}>
         <i className="fa-solid fa-clipboard-check" /> {checked ? 'Ревизия сегодня уже есть' : `Ревизия сделана (+${FOOD_REWARD.check})`}
       </button>
+    </div>
+  );
+}
+
+/* Ввод продуктов текстом: «курица 1 кг, 6 яиц, сыр, 2 огурца». Каждая строка
+   распознаётся; продукт можно поменять из подходящих или завести свой. */
+function FridgeInput({ ctx }) {
+  const { products, pantry } = ctx;
+  const [text, setText] = useState('');
+  const [over, setOver] = useState({}); // правки строки: { [i]: { id?, q?, unit? } }
+  const [busy, setBusy] = useState(false);
+  const rows = useMemo(() => parseFoodText(text, products), [text, products]);
+  const view = rows.map((r, i) => {
+    const o = over[i] || {};
+    const isNew = o.id === '__new' || (!o.id && !r.product);
+    const product = isNew ? null : (o.id ? products.find((p) => p.id === o.id) : r.product);
+    const fresh = isNew ? { ...customProduct(r.name, r.kind), ...(o.unit ? { unit: o.unit } : {}) } : null;
+    const unit = product ? product.unit : fresh.unit;
+    const q = o.q != null ? o.q : product ? (o.id ? qtyFor(product, r.n, r.kind) : r.q) : (r.kind === 'kg' || r.kind === 'l' ? r.n * 1000 : r.n || 1);
+    const options = r.options.length ? r.options : findProducts(r.name.split(' ')[0], products);
+    return { ...r, i, product, fresh, unit, q, options };
+  });
+  const set = (i, patch) => setOver((x) => ({ ...x, [i]: { ...x[i], ...patch } }));
+  const edit = (v) => { setText(v); setOver({}); };
+  const ok = view.filter((r) => r.q > 0);
+  const save = () => {
+    setBusy(true);
+    const fresh = [];
+    const list = ok.map((r) => {
+      if (r.product) return { id: r.product.id, q: r.q };
+      const known = products.find((p) => p.id === r.fresh.id);
+      if (!known && !fresh.some((p) => p.id === r.fresh.id)) fresh.push(r.fresh);
+      return { id: r.fresh.id, q: r.q };
+    });
+    addToPantry(list, pantry, fresh)
+      .then(() => { toast(`В холодильнике: ${list.length} ${list.length === 1 ? 'продукт' : 'продуктов'}`); edit(''); })
+      .catch(reportError).finally(() => setBusy(false));
+  };
+  const unitLabel = (u) => (u === 'pcs' ? 'шт' : u === 'g' ? 'г' : 'мл');
+
+  return (
+    <div className="card food-input">
+      <textarea className="input" rows={2} value={text} onChange={(e) => edit(e.target.value)}
+        placeholder="Что есть дома? Можно списком: курица 1 кг, 6 яиц, сыр, 2 огурца, молоко" />
+      {view.map((r) => (
+        <div key={r.i} className="food-parse-row">
+          {r.options.length > 0 || r.product ? (
+            <select className="input" value={r.product ? r.product.id : '__new'} onChange={(e) => set(r.i, { id: e.target.value, q: undefined })}>
+              {r.product && !r.options.some((p) => p.id === r.product.id) && <option value={r.product.id}>{r.product.name}</option>}
+              {r.options.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              <option value="__new">Новый продукт: «{r.name}»</option>
+            </select>
+          ) : <span className="food-parse-new"><i className="fa-solid fa-plus" /> Новый: «{r.name}»</span>}
+          <input className="input food-parse-q" inputMode="decimal" value={r.q} onChange={(e) => set(r.i, { q: parseMoney(e.target.value) || 0 })} />
+          {r.fresh
+            ? <select className="input food-parse-u" value={r.unit} onChange={(e) => set(r.i, { unit: e.target.value })}>
+              <option value="pcs">шт</option><option value="g">г</option><option value="ml">мл</option>
+            </select>
+            : <span className="dim food-parse-u">{unitLabel(r.unit)}</span>}
+        </div>
+      ))}
+      {view.length > 0 && (
+        <button className="btn btn-accent btn-block" disabled={busy || !ok.length} onClick={save}>
+          <i className="fa-solid fa-snowflake" /> Положить в холодильник ({ok.length})
+        </button>
+      )}
     </div>
   );
 }

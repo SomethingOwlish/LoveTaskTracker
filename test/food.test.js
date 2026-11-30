@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   productIndex, needFor, shoppingList, addPurchase, consume, coverage, recipeCost, foodRewards, foodBudget,
-  isComplex, fmtQty, itemLine, rankRecipes, FOOD_REWARD,
+  isComplex, fmtQty, itemLine, rankRecipes, FOOD_REWARD, findProducts, parseFoodText, customProduct,
 } from '../src/lib/foodMath.js';
 import { taskReward } from '../src/game/engine.js';
 import PRODUCTS from '../src/food/products.json';
@@ -125,5 +125,42 @@ describe('еда: база', () => {
   it('в рецептах нет явных продуктов с глютеном', () => {
     const banned = /(^|[^а-я])(манк|кускус|булгур|перлов|ячмен|пшеничн|панировочн)/i;
     RECIPES.forEach((r) => expect(`${r.title} ${r.steps.join(' ')}`).not.toMatch(banned));
+  });
+});
+
+describe('еда: распознавание продуктов', () => {
+  const find = (q) => findProducts(q, PRODUCTS)[0]?.id;
+  it('находит по формам слова и бытовым названиям', () => {
+    expect(find('огурец')).toBe('cucumber');
+    expect(find('огурцы')).toBe('cucumber');
+    expect(find('яйцо')).toBe('eggs');
+    expect(find('яиц')).toBe('eggs');
+    expect(find('картошка')).toBe('potato');
+    expect(find('картофель')).toBe('potato');
+    expect(find('морковка')).toBe('carrot');
+    expect(find('курица')).toBe('chicken_fillet');
+    expect(find('колбаса')).toBe('sausages');
+    expect(find('сыр')).toBe('cheese_hard');
+    expect(find('лук')).toBe('onion');
+    expect(find('помидоры')).toBe('tomato');
+    expect(find('гречки')).toBe('buckwheat');
+    expect(find('молоко')).toBe('milk');
+    expect(find('кокосовое молоко')).toBe('coconut_milk');
+    expect(find('paprika')).toBe('bell_pepper');
+    expect(find('абракадабра')).toBeUndefined();
+  });
+  it('список через запятую с количествами', () => {
+    const r = parseFoodText('курица 1 кг, 6 яиц, сыр, 2 огурца, молоко 2 л, 500 г фарша и рис', PRODUCTS);
+    expect(r.map((x) => [x.product?.id, x.q])).toEqual([
+      ['chicken_fillet', 1000], ['eggs', 6], ['cheese_hard', 300], ['cucumber', 300], ['milk', 2000], ['ground_mixed', 500], ['rice', 1000],
+    ]);
+  });
+  it('дробные количества с запятой', () => {
+    expect(parseFoodText('курица 1,5 кг, картошка 2 кг', PRODUCTS).map((x) => x.q)).toEqual([1500, 2000]);
+  });
+  it('незнакомое — без продукта, можно завести своё', () => {
+    const [x] = parseFoodText('хумус 200 г', PRODUCTS);
+    expect(x.product).toBe(null);
+    expect(customProduct(x.name, x.kind)).toMatchObject({ id: 'u_хумус', name: 'Хумус', unit: 'g', price: 0 });
   });
 });

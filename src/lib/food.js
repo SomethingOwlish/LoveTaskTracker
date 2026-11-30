@@ -17,6 +17,7 @@ import BASE_RECIPES from '../food/recipes.json';
    foodStats/main      { r: { recipeId: { last, n } } } — когда ели последний раз, одним документом
    foodPantry/main     { items: { productId: { q, at } } }
    foodPrices/main     { p: { productId: цена } } — поправки цен справочника
+   foodProducts/main   { items: { u_…: продукт } } — свои продукты, которых нет в справочнике
    foodRecipes/{id}    свои рецепты (та же форма, что recipes.json) */
 
 export const PRODUCTS = BASE_PRODUCTS;
@@ -28,6 +29,7 @@ const recipesCol = collection(db, 'foodRecipes');
 const statsRef = doc(db, 'foodStats', 'main');
 const pantryRef = doc(db, 'foodPantry', 'main');
 const pricesRef = doc(db, 'foodPrices', 'main');
+const customRef = doc(db, 'foodProducts', 'main');
 
 const one = (ref, cb, map) => onSnapshot(ref, (s) => cb(map(s.exists() ? s.data() : null)), (e) => reportError(e));
 const list = (q, cb) => onSnapshot(q, (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data() }))), (e) => reportError(e));
@@ -36,6 +38,7 @@ export const subscribePlan = (week, cb) => one(doc(plansCol, week), cb, (d) => (
 export const subscribeStats = (cb) => one(statsRef, cb, (d) => d?.r || {});
 export const subscribePantry = (cb) => one(pantryRef, cb, (d) => d?.items || {});
 export const subscribePrices = (cb) => one(pricesRef, cb, (d) => d?.p || {});
+export const subscribeCustomProducts = (cb) => one(customRef, cb, (d) => Object.values(d?.items || {}));
 export const subscribeOwnRecipes = (cb) => list(recipesCol, cb);
 export const subscribeCooksSince = (from, cb) => list(query(cooksCol, where('at', '>=', Timestamp.fromDate(from))), cb);
 
@@ -43,6 +46,20 @@ export const subscribeCooksSince = (from, cb) => list(query(cooksCol, where('at'
 export const savePlan = (week, patch) => setDoc(doc(plansCol, week), { week, ...patch, updatedAt: serverTimestamp() }, { merge: true });
 
 /* ---------- Холодильник ---------- */
+/* Добавить в холодильник сразу несколько: [{ id, q }] (q прибавляется к тому,
+   что уже есть), заодно завести новые свои продукты. */
+export async function addToPantry(rows, pantry, newProducts = []) {
+  const batch = writeBatch(db);
+  if (newProducts.length) batch.set(customRef, { items: Object.fromEntries(newProducts.map((p) => [p.id, p])) }, { merge: true });
+  const at = Date.now();
+  const items = {};
+  rows.forEach(({ id, q }) => {
+    const base = items[id]?.q ?? (pantry[id]?.q || 0);
+    items[id] = { q: Math.round((base + q) * 100) / 100, at };
+  });
+  batch.set(pantryRef, { items }, { merge: true });
+  return batch.commit();
+}
 export const setPantryItem = (id, q) => setDoc(pantryRef, { items: { [id]: { q: Math.max(0, q), at: Date.now() } } }, { merge: true });
 // Ревизия холодильника: отметка дня (монета) в плане недели.
 export function markPantryCheck(uid, day = new Date()) {
