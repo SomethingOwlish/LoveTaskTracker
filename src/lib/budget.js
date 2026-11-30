@@ -69,8 +69,16 @@ export const INCOME_CATS = [
   { id: 'Возврат', icon: 'fa-solid fa-rotate-left' },
   { id: 'Другое', icon: 'fa-solid fa-ellipsis' },
 ];
+// Свои категории расходов из настроек бюджета (budgetSettings.customCats):
+// подписка на настройки обновляет этот список, catIcon и выбор категорий его видят.
+let customCats = [];
+export const setCustomCats = (list) => { customCats = Array.isArray(list) ? list.filter((c) => c && c.id) : []; };
+export const getCustomCats = () => customCats;
+// Все категории расходов: встроенные + свои (без повторов).
+export const expenseCats = () => [...EXPENSE_CATS, ...customCats.filter((c) => !EXPENSE_CATS.some((x) => x.id === c.id))];
+
 export function catIcon(id, type) {
-  const list = type === 'income' ? INCOME_CATS : EXPENSE_CATS;
+  const list = type === 'income' ? INCOME_CATS : expenseCats();
   return (list.find((c) => c.id === id) || {}).icon || (type === 'transfer' ? 'fa-solid fa-right-left' : 'fa-solid fa-tag');
 }
 
@@ -256,10 +264,19 @@ export {
 } from './budgetMath';
 
 /* ---------- Настройки бюджета ----------
-   budgetSettings/main = { baseCurrency, limits: { категория: сумма в основной валюте } } */
+   budgetSettings/main = { baseCurrency,
+     limits: { категория: сумма },        — лимит на бюджетный месяц
+     limitCur: { категория: 'EUR' },      — валюта лимита, если не основная
+     customCats: [{ id, icon }] }         — свои категории расходов */
 const settingsRef = doc(db, 'budgetSettings', 'main');
-export const subscribeBudgetSettings = (cb) => onSnapshot(settingsRef, (s) => cb({ baseCurrency: DEFAULT_BASE, limits: {}, ...(s.data() || {}) }), (e) => reportError(e));
-export const saveBudgetSettings = (patch) => setDoc(settingsRef, patch, { merge: true });
+export const subscribeBudgetSettings = (cb) => onSnapshot(settingsRef, (s) => {
+  const v = { baseCurrency: DEFAULT_BASE, limits: {}, limitCur: {}, customCats: [], ...(s.data() || {}) };
+  setCustomCats(v.customCats);
+  cb(v);
+}, (e) => reportError(e));
+// Поля из patch заменяются целиком (mergeFields), остальные не трогаются:
+// так стёртый лимит действительно пропадает, а не остаётся от слияния карт.
+export const saveBudgetSettings = (patch) => setDoc(settingsRef, patch, { mergeFields: Object.keys(patch) });
 
 /* ---------- Регулярные платежи ----------
    budgetRecurring/{id} = { шаблон операции…, every: 'month'|'week', day, nextDate: 'YYYY-MM-DD', active }
@@ -269,6 +286,30 @@ const recCol = collection(db, 'budgetRecurring');
 export const subscribeRecurring = (cb) => sub(recCol, cb, (a, b) => (a.nextDate || '').localeCompare(b.nextDate || ''));
 export const saveRecurring = (id, data) => (id ? updateDoc(doc(recCol, id), data) : addDoc(recCol, { ...data, active: true, createdAt: serverTimestamp() }));
 export const deleteRecurring = (id) => deleteDoc(doc(recCol, id));
+
+// Загрузить план: свои категории и лимиты, регулярные платежи и разовые
+// операции. id регулярных и разовых фиксированы (plan_…), поэтому повторное
+// нажатие ничего не задвоит, а уже заведённые (и, может, исправленные руками)
+// не перезапишутся. rec: [{ key, template, nextDate }], oneOff: [{ key, tx }].
+export async function importPlan({ settingsPatch, rec, oneOff, authorUid }) {
+  await saveBudgetSettings(settingsPatch);
+  let added = 0;
+  for (const r of rec) {
+    const ref = doc(recCol, `plan_${r.key}`);
+    if ((await getDoc(ref)).exists()) continue;
+    const day = Number(r.nextDate.split('-')[2]);
+    await setDoc(ref, { template: r.template, every: 'month', day, nextDate: r.nextDate, active: true, createdAt: serverTimestamp() });
+    added++;
+  }
+  for (const o of oneOff) {
+    const id = `plan_${o.key}`;
+    if ((await getDoc(doc(txCol, id))).exists()) continue;
+    // запланированная операция счётчики не двигает — пишем напрямую
+    await setDoc(doc(txCol, id), { ...txData({ ...o.tx, planned: true }), authorUid, createdAt: serverTimestamp() });
+    added++;
+  }
+  return added;
+}
 
 const keyToDate = (k) => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d, 12); };
 

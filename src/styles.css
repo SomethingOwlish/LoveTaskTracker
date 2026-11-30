@@ -825,8 +825,15 @@ input[type='datetime-local']::-webkit-calendar-picker-indicator {
 .cat-bar.over .cat-sum { color: var(--bad); }
 .cat-sum small { color: var(--text-dim); font-size: 11px; }
 .cat-bar { grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr) auto; }
-.limit-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 10px; align-items: center; margin-bottom: 8px; font-size: 14px; }
+.limit-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 4.2em 32px; gap: 8px; align-items: center; margin-bottom: 8px; font-size: 14px; }
 .limit-row .input { padding: 9px 10px; }
+.limit-row select.input { padding: 9px 4px; }
+.limit-row .icon-btn { width: 32px; height: 32px; padding: 0; }
+.import-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; margin-bottom: 8px; font-size: 14px; }
+.import-row .money { white-space: nowrap; }
+.import-row.wide { grid-template-columns: minmax(0, 1fr) auto minmax(0, 9em); }
+.import-row .input { padding: 8px 8px; }
+@media (max-width: 420px) { .import-row.wide { grid-template-columns: minmax(0, 1fr) auto; } .import-row.wide > :last-child { grid-column: 1 / -1; } }
 .rec-row { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); margin-bottom: 6px; }
 .rec-row.off { opacity: 0.5; }
 .months-chart { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 10px 10px; }
