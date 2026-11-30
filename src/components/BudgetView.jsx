@@ -10,12 +10,13 @@ import {
   walletBalances, byCategory, totals, projectTotals, catIcon,
   subscribeBudgetSettings, saveBudgetSettings, subscribeRecurring, materializeRecurring,
   subscribeSalaries, salaryStarts, periodOf, inPeriod, prevPeriod, nextPeriod, planProgress,
-  EXPENSE_CATS, INCOME_CATS, WALLET_ICONS, FEE_CATEGORIES,
+  INCOME_CATS, WALLET_ICONS, FEE_CATEGORIES, expenseCats,
 } from '../lib/budget';
+import { limitInBase } from '../lib/budgetPlan';
 import { subscribeRates } from '../lib/fx';
 import { CURRENCIES, CURRENCY_CODES, DEFAULT_BASE, fmtCur, curOf, convert, fxRate, normCode } from '../lib/currency';
 import { convertInput, inputOf } from '../lib/budgetMath';
-import { RecurringList, LimitsSheet, MonthsChart } from './BudgetExtras';
+import { RecurringList, LimitsSheet, MonthsChart, ImportPlanSheet } from './BudgetExtras';
 import { USERS } from '../config';
 import { Wishlist } from './Wishlist';
 import { FoodView } from './FoodView';
@@ -104,6 +105,7 @@ export function BudgetView({ me, userOf }) {
   const [showReceipts, setShowReceipts] = useState(false);
   const [projectOpen, setProjectOpen] = useState(null);
   const [limitsOpen, setLimitsOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [food, setFood] = useState(() => loadPref('budgetFood', false));
   const openFood = (v) => { setFood(v); savePref('budgetFood', v); };
 
@@ -117,6 +119,7 @@ export function BudgetView({ me, userOf }) {
     base: BASE, fx, settings, recurring,
     walletCur: (id) => curOf(wallets.find((w) => w.id === id), BASE),
     openLimits: () => setLimitsOpen(true),
+    openImport: () => setImportOpen(true),
     openFood: () => openFood(true),
     openTx: (tx, initial) => setTxSheet({ tx, initial }),
     openWallet: setWalletSheet,
@@ -139,7 +142,8 @@ export function BudgetView({ me, userOf }) {
 
       {walletSheet && <WalletSheet ctx={ctx} wallet={walletSheet === 'new' ? null : walletSheet} onClose={() => setWalletSheet(null)} />}
       {showReceipts && <ReceiptsSheet ctx={ctx} onClose={() => setShowReceipts(false)} />}
-      {limitsOpen && <LimitsSheet ctx={ctx} onClose={() => setLimitsOpen(false)} save={saveBudgetSettings} cats={EXPENSE_CATS} />}
+      {limitsOpen && <LimitsSheet ctx={ctx} onClose={() => setLimitsOpen(false)} save={saveBudgetSettings} cats={expenseCats()} />}
+      {importOpen && <ImportPlanSheet ctx={ctx} onClose={() => setImportOpen(false)} />}
       {projectOpen && <ProjectSheet ctx={ctx} project={projectOpen === 'new' ? null : projects.find((p) => p.id === projectOpen.id) || projectOpen} onClose={() => setProjectOpen(null)} />}
       {/* операция — последней, чтобы открываться поверх кошелька/проекта */}
       {txSheet && <TxSheet ctx={ctx} tx={txSheet.tx} initial={txSheet.initial} onClose={() => setTxSheet(null)} />}
@@ -309,8 +313,12 @@ function Overview({ ctx, newReceipts }) {
   const planByCat = {};
   plannedList.forEach((t) => { if (prog[t.id]) planByCat[t.category] = (planByCat[t.category] || 0) + prog[t.id].plan; });
   const cats = byCategory(monthTx, BASE, fx);
-  const limits = ctx.settings.limits || {};
-  // категории с лимитом показываем, даже если по ним ещё ничего не потрачено
+  // лимиты — в основной валюте (у лимита может быть своя, например подписки в евро)
+  const limits = {};
+  Object.keys(ctx.settings.limits || {}).forEach((c) => {
+    const v = limitInBase(c, ctx.settings, BASE, (x, from, to) => convert(x, from, to, fx));
+    if (v) limits[c] = v;
+  });
   // категории с лимитом или планом показываем, даже если по ним ещё ничего не потрачено
   [...Object.keys(limits), ...Object.keys(planByCat)].forEach((c) => {
     if ((limits[c] || planByCat[c]) && !cats.some((x) => x.cat === c)) cats.push({ cat: c, sum: 0 });
@@ -718,14 +726,14 @@ function TxSheet({ ctx, tx, initial = {}, onClose }) {
   const crossCur = type === 'transfer' && toCurrency && toCurrency !== currency;
   const sym = curSym(currency);
 
-  const cats = type === 'income' ? INCOME_CATS : EXPENSE_CATS;
+  const cats = type === 'income' ? INCOME_CATS : expenseCats();
   const usedCats = useMemo(() => {
     const s = new Set();
     ctx.txs.forEach((t) => { if (t.type === type) { s.add(t.category); (t.items || []).forEach((i) => s.add(i.category)); } });
     cats.forEach((c) => s.delete(c.id));
     s.delete('Перевод'); s.delete(undefined); s.delete('');
     return [...s];
-  }, [ctx.txs, type, cats]);
+  }, [ctx.txs, type, ctx.settings.customCats]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const sum = parseMoney(amount);
   const itemsSum = items.reduce((s, x) => s + (parseMoney(x.amountStr) || 0), 0);
@@ -957,7 +965,7 @@ function TxSheet({ ctx, tx, initial = {}, onClose }) {
               <input className="input" inputMode="decimal" value={it.amountStr} placeholder={sym} onChange={(e) => setItems((p) => p.map((x) => (x.id === it.id ? { ...x, amountStr: e.target.value } : x)))} />
               <select className="input" value={it.category || ''} onChange={(e) => setItems((p) => p.map((x) => (x.id === it.id ? { ...x, category: e.target.value } : x)))}>
                 <option value="">{category || 'категория'}</option>
-                {[...EXPENSE_CATS.map((c) => c.id), ...usedCats].map((c) => <option key={c} value={c}>{c}</option>)}
+                {[...expenseCats().map((c) => c.id), ...usedCats].map((c) => <option key={c} value={c}>{c}</option>)}
               </select>
               <button type="button" className="btn btn-ghost icon-btn" aria-label="Убрать" onClick={() => setItems((p) => p.filter((x) => x.id !== it.id))}>×</button>
             </div>
