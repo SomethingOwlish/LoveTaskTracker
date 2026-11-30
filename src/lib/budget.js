@@ -46,6 +46,7 @@ export const WALLET_ICONS = [
 
 export const EXPENSE_CATS = [
   { id: 'Продукты', icon: 'fa-solid fa-basket-shopping' },
+  { id: 'Вкусняшки', icon: 'fa-solid fa-cookie-bite' },
   { id: 'Кафе', icon: 'fa-solid fa-mug-hot' },
   { id: 'Дом', icon: 'fa-solid fa-house' },
   { id: 'Коммуналка', icon: 'fa-solid fa-bolt' },

@@ -28,6 +28,8 @@ export function buildTaskDoc(data, { serverTimestamp, Timestamp }) {
     link: data.link || null,
     checklist: data.checklist || [],
     recurrence: data.recurrence || 'none',
+    // фиксированная награда в монетах (задача «Покупки» — 5, а не по монете за пункт)
+    ...(data.reward != null ? { reward: data.reward } : {}),
     likes: [],
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
