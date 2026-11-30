@@ -30,7 +30,8 @@ export const PLAN_LIMITS = [
   { cat: 'Развлечения Гуся', amount: 10000, currency: 'RSD' },
   { cat: 'Быт', amount: 10000, currency: 'RSD' },
   { cat: 'Валя', amount: 20000, currency: 'RUB' },
-  { cat: 'Комиссии', amount: 200, currency: 'EUR' },
+  { cat: 'Комиссии', amount: 100, currency: 'EUR' },
+  { cat: 'Другое', amount: 20000, currency: 'RSD' },
 ];
 
 // Регулярные платежи: каждый месяц сами встают в «План».

@@ -46,7 +46,7 @@ describe('план из прежнего приложения', () => {
   it('лимит в своей валюте пересчитывается в основную', () => {
     const settings = planSettingsPatch({}, 'RSD');
     const conv = (v, a, b) => convert(v, a, b, fx);
-    expect(limitInBase('Комиссии', settings, 'RSD', conv)).toBeCloseTo(23400);
+    expect(limitInBase('Комиссии', settings, 'RSD', conv)).toBeCloseTo(11700);
     expect(limitInBase('Продукты', settings, 'RSD', conv)).toBe(80000);
     expect(limitInBase('Кафе', settings, 'RSD', conv)).toBe(0);
   });
