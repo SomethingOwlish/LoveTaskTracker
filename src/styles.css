@@ -1360,6 +1360,10 @@ textarea.title-input { min-height: 0; resize: vertical; }
 .food-shop-name small { font-size: 11px; }
 .food-pantry-q { min-width: 64px; text-align: center; font-variant-numeric: tabular-nums; }
 .food-pantry-row .btn { flex: none; }
+.food-pantry-row.dim .food-pantry-name { opacity: .5; text-decoration: line-through; }
+button.food-pantry-q { background: none; border: 0; border-bottom: 1px dashed currentColor; color: inherit; font: inherit; padding: 2px 4px; cursor: pointer; }
+.food-pantry-edit { display: inline-flex; align-items: center; gap: 4px; }
+.food-pantry-edit .input { width: 72px; padding: 4px 6px; text-align: right; }
 .food-shop-row .dim { white-space: nowrap; font-size: 12.5px; }
 .food-total { text-align: center; }
 .food-total .n { font-size: 26px; font-weight: 700; }

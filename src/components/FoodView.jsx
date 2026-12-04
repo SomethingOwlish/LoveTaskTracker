@@ -9,7 +9,7 @@ import { subscribeTxRange, subscribeWallets } from '../lib/budget';
 import {
   PRODUCTS, RECIPES, subscribePlan, subscribeStats, subscribePantry, subscribePrices, subscribeOwnRecipes,
   savePlan, setPantryItem, markPantryCheck, setPrice, saveOwnRecipe, deleteOwnRecipe,
-  createShoppingTask, refreshShoppingTask, markBought, markCooked,
+  createShoppingTask, refreshShoppingTask, markBought, markCooked, onShoppingDone, setShoppingSpent,
 } from '../lib/food';
 import {
   DEVICES, MEALS, TAGS, AISLES, FOOD_REWARD, TREATS_CAT, FOOD_CAT, DEFAULT_BUDGET, DEFAULT_TREATS,
@@ -319,10 +319,11 @@ function CookSheet({ ctx, recipe, mealId, onClose }) {
   const coins = FOOD_REWARD.cook + (complex ? FOOD_REWARD.complex : 0) + (leftovers ? FOOD_REWARD.leftovers : 0);
   // блюдо из каталога, которое стоит в плане и ещё не приготовлено, — отметим и в плане
   const planMeal = mealId || ctx.meals.find((m) => m.recipeId === recipe.id && !m.cookedAt)?.id || null;
-  const used = (recipe.ingredients || []).filter((i) => ctx.pantry[i.p]);
+  const mult = ctx.meals.find((m) => m.id === planMeal)?.mult || 1;
+  const used = (recipe.ingredients || []).filter((i) => (ctx.pantry[i.p]?.q || 0) > 0);
   const go = () => {
     setBusy(true);
-    markCooked({ recipe, uid: ctx.me.uid, pantry: ctx.pantry, plan: ctx.plan, mealId: planMeal, leftovers })
+    markCooked({ recipe, uid: ctx.me.uid, pantry: ctx.pantry, plan: ctx.plan, mealId: planMeal, leftovers, mult })
       .then(() => { toast(`Приготовлено! +${coins} монет`); onClose(); })
       .catch((e) => { setBusy(false); reportError(e); });
   };
@@ -336,7 +337,7 @@ function CookSheet({ ctx, recipe, mealId, onClose }) {
       </label>
       {complex && <p className="hint">Сложное блюдо (дольше часа или не в мультиварке): +{FOOD_REWARD.complex}.</p>}
       {used.length > 0
-        ? <p className="hint">Из холодильника спишется: {used.map((i) => `${ctx.idx[i.p]?.name.toLowerCase()} ${fmtQty(i.q, ctx.idx[i.p]?.unit)}`).join(', ')}.</p>
+        ? <p className="hint">Из холодильника спишется: {used.map((i) => `${ctx.idx[i.p]?.name.toLowerCase()} ${fmtQty(i.q * mult, ctx.idx[i.p]?.unit)}`).join(', ')}.</p>
         : <p className="hint">В холодильнике этих продуктов не отмечено — списывать нечего.</p>}
     </Sheet>
   );
@@ -412,19 +413,36 @@ function RecipeEditor({ ctx, recipe, onClose }) {
 function FridgeTab({ ctx }) {
   const { pantry, idx, me, plan } = ctx;
   const [pick, setPick] = useState('');
-  const have = Object.entries(pantry).filter(([id, v]) => v.q > 0 && idx[id]).map(([id, v]) => ({ ...idx[id], q: v.q }));
+  const [edit, setEdit] = useState(null); // { id, v } — ручной ввод количества
+  // Продукты, которые трогали на этом экране, не исчезают, даже если дошли до нуля, —
+  // чтобы строки не прыгали под пальцем; уйдут при следующем открытии.
+  const [touched, setTouched] = useState(() => new Set());
+  const touch = (id) => setTouched((t) => (t.has(id) ? t : new Set(t).add(id)));
+  const setQ = (id, q) => { touch(id); setPantryItem(id, q).catch(reportError); };
+  const have = Object.entries(pantry)
+    .filter(([id, v]) => idx[id] && (v.q > 0 || touched.has(id)))
+    .map(([id, v]) => ({ ...idx[id], q: v.q }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'ru')); // порядок не зависит от того, что меняли последним
   const found = pick.trim().length >= 2 ? PRODUCTS.filter((x) => x.name.toLowerCase().includes(pick.trim().toLowerCase())).slice(0, 8) : [];
   const today = dayStr(new Date());
   const checked = (plan.checks || []).includes(`${me.uid}|${today}`);
   const step = (x) => (x.unit === 'pcs' ? 1 : x.pack >= 500 ? 100 : 50);
+  const unitLabel = (u) => (u === 'pcs' ? 'шт' : u === 'g' ? 'г' : 'мл');
+  const commit = () => {
+    if (!edit) return;
+    if (!edit.v.trim()) { setEdit(null); return; }
+    const n = parseMoney(edit.v);
+    if (n != null && !Number.isNaN(n) && n >= 0) setQ(edit.id, n);
+    setEdit(null);
+  };
 
   return (
     <div>
-      <p className="hint">Отметь, что есть дома — рецепты, которые из этого получаются, поднимутся выше, а в покупки попадёт только недостающее. Купленное и приготовленное учитывается само.</p>
+      <p className="hint">Отметь, что есть дома — рецепты, которые из этого получаются, поднимутся выше, а в покупки попадёт только недостающее. Купленное (закрытая задача «Покупки») и приготовленное учитывается само. Нажми на количество, чтобы ввести его вручную.</p>
       <input className="input mb" value={pick} onChange={(e) => setPick(e.target.value)} placeholder="Добавить продукт: начни писать…" />
       {found.length > 0 && (
         <div className="chips mb">
-          {found.map((x) => <button key={x.id} type="button" className="chip pick" onClick={() => { setPantryItem(x.id, (pantry[x.id]?.q || 0) + x.pack).catch(reportError); setPick(''); }}>
+          {found.map((x) => <button key={x.id} type="button" className="chip pick" onClick={() => { setQ(x.id, (pantry[x.id]?.q || 0) + x.pack); setPick(''); }}>
             + {x.name} <span className="dim">{fmtPack(x)}</span>
           </button>)}
         </div>
@@ -434,12 +452,20 @@ function FridgeTab({ ctx }) {
         <div key={g.aisle}>
           <div className="section-title">{g.label}</div>
           {g.items.map((x) => (
-            <div key={x.id} className="food-pantry-row">
+            <div key={x.id} className={`food-pantry-row ${x.q > 0 ? '' : 'dim'}`}>
               <span className="food-pantry-name">{x.name}</span>
-              <button className="btn btn-sm btn-ghost" onClick={() => setPantryItem(x.id, x.q - step(x)).catch(reportError)}>−</button>
-              <span className="food-pantry-q">{fmtQty(x.q, x.unit)}</span>
-              <button className="btn btn-sm btn-ghost" onClick={() => setPantryItem(x.id, x.q + step(x)).catch(reportError)}>+</button>
-              <button className="btn btn-sm btn-ghost" title="Закончилось" onClick={() => setPantryItem(x.id, 0).catch(reportError)}><i className="fa-solid fa-trash-can" /></button>
+              <button className="btn btn-sm btn-ghost" disabled={x.q <= 0} onClick={() => setQ(x.id, x.q - step(x))}>−</button>
+              {edit?.id === x.id
+                ? <span className="food-pantry-q food-pantry-edit">
+                  <input className="input" inputMode="decimal" autoFocus value={edit.v}
+                    onChange={(e) => setEdit({ id: x.id, v: e.target.value })} onBlur={commit}
+                    onKeyDown={(e) => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') setEdit(null); }} />
+                  <small className="dim">{unitLabel(x.unit)}</small>
+                </span>
+                : <button type="button" className="food-pantry-q as-btn" title="Ввести вручную"
+                  onClick={() => setEdit({ id: x.id, v: String(Math.round(x.q * 100) / 100).replace('.', ',') })}>{fmtQty(x.q, x.unit)}</button>}
+              <button className="btn btn-sm btn-ghost" onClick={() => setQ(x.id, x.q + step(x))}>+</button>
+              <button className="btn btn-sm btn-ghost" title="Закончилось" disabled={x.q <= 0} onClick={() => setQ(x.id, 0)}><i className="fa-solid fa-trash-can" /></button>
             </div>
           ))}
         </div>
@@ -566,3 +592,50 @@ function PriceSheet({ item, base, onClose }) {
   );
 }
 
+
+/* Закрыли задачу «Покупки» где угодно в приложении: отмеченное уже в холодильнике,
+   здесь — спросить, сколько потратили (по умолчанию — оценка отмеченного). */
+export function ShoppingDoneHost() {
+  const [res, setRes] = useState(null);
+  const [sum, setSum] = useState('');
+  const [wallets, setWallets] = useState([]);
+  const [walletId, setWalletId] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => onShoppingDone((r) => { setRes(r); setSum(r.estimate ? String(r.estimate) : ''); setBusy(false); }), []);
+  useEffect(() => (res ? subscribeWallets(setWallets) : undefined), [res]);
+  const active = wallets.filter((w) => !w.archived && !w.ownerUid);
+  useEffect(() => {
+    if (!walletId && active.length) setWalletId(active.find((w) => w.id === 'card')?.id || active[0].id);
+  }, [active.length, walletId]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!res) return null;
+  const close = () => setRes(null);
+  const budget = foodBudget(res.plan);
+  const go = () => {
+    const spent = parseMoney(sum) || 0;
+    if (!spent) { close(); return; }
+    setBusy(true);
+    const known = { wallets: new Set(wallets.map((w) => w.id)), projects: new Set() };
+    setShoppingSpent({ res, spent, walletId, known })
+      .then(() => { toast(spent <= budget ? `Расход внесён · в бюджете, +${FOOD_REWARD.inBudget}` : 'Расход внесён'); close(); })
+      .catch((e) => { setBusy(false); reportError(e); });
+  };
+  return (
+    <Sheet title="Покупки — в холодильнике" onClose={close}
+      footer={<><button className="btn" onClick={close}>Без расхода</button><button className="btn btn-accent" disabled={busy} onClick={go}>Внести расход</button></>}>
+      {res.items.length
+        ? <p className="hint" style={{ marginTop: 0 }}>Добавлено в холодильник: {res.items.map((x) => x.name.toLowerCase()).join(', ')}.</p>
+        : <p className="hint" style={{ marginTop: 0 }}>В чеклисте ничего не отмечено — в холодильник ничего не добавилось.</p>}
+      <div className="field">
+        <label>Сколько потратили, дин{res.estimate ? ` (по ценам ≈ ${din(res.estimate)})` : ''}</label>
+        <input className="input" inputMode="decimal" value={sum} onChange={(e) => setSum(e.target.value)} autoFocus />
+      </div>
+      {active.length > 0 && (
+        <div className="field">
+          <label>С какого кошелька</label>
+          <div className="chips">{active.map((w) => <button key={w.id} type="button" className={`chip pick ${walletId === w.id ? 'on' : ''}`} onClick={() => setWalletId(w.id)}><i className={w.icon} /> {w.name}</button>)}</div>
+        </div>
+      )}
+      <p className="hint">Расход ляжет в категорию «{FOOD_CAT}». Уложитесь в {din(budget)} — +{FOOD_REWARD.inBudget} монеты. Если расход уже внесён чеком — жми «Без расхода».</p>
+    </Sheet>
+  );
+}

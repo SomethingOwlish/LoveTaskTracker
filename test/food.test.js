@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   productIndex, needFor, shoppingList, addPurchase, consume, coverage, recipeCost, foodRewards, foodBudget,
-  isComplex, fmtQty, itemLine, rankRecipes, FOOD_REWARD,
+  isComplex, fmtQty, itemLine, rankRecipes, FOOD_REWARD, toChecklist, checkedPurchase, removePurchase,
 } from '../src/lib/foodMath.js';
 import { taskReward } from '../src/game/engine.js';
 import PRODUCTS from '../src/food/products.json';
@@ -76,6 +76,31 @@ describe('еда: холодильник', () => {
   });
 });
 
+describe('еда: закрытие задачи «Покупки»', () => {
+  const items = [
+    { id: 'chicken', name: 'Курица', unit: 'g', pack: 1000, packs: 1, cost: 800 },
+    { id: 'cheese', name: 'Сыр', unit: 'g', pack: 300, packs: 2, cost: 900 },
+  ];
+  it('в холодильник идут только отмеченные пункты', () => {
+    const cl = toChecklist(items);
+    cl[1].done = true;
+    expect(checkedPurchase(items, cl).map((x) => x.id)).toEqual(['cheese']);
+  });
+  it('старые чеклисты без pid — по id f<n> и по тексту; ручные пункты пропускаются', () => {
+    const cl = [
+      { id: 'f0', text: 'что-то', done: true },
+      { id: 'x', text: itemLine(items[1]), done: true },
+      { id: 'y', text: 'Хлеб', done: true },
+    ];
+    expect(checkedPurchase(items, cl).map((x) => x.id)).toEqual(['chicken', 'cheese']);
+  });
+  it('отмена забирает добавленное, не ниже нуля', () => {
+    const pantry = { cheese: { q: 700 }, chicken: { q: 200 } };
+    const patch = removePurchase(pantry, [{ id: 'cheese', q: 600 }, { id: 'chicken', q: 1000 }, { id: 'none', q: 5 }], 1);
+    expect(patch).toEqual({ cheese: { q: 100, at: 1 }, chicken: { q: 0, at: 1 } });
+  });
+});
+
 describe('еда: монеты', () => {
   const since = new Date(2026, 10, 30).getTime();
   const at = since + 3600e3;
@@ -125,5 +150,18 @@ describe('еда: база', () => {
   it('в рецептах нет явных продуктов с глютеном', () => {
     const banned = /(^|[^а-я])(манк|кускус|булгур|перлов|ячмен|пшеничн|панировочн)/i;
     RECIPES.forEach((r) => expect(`${r.title} ${r.steps.join(' ')}`).not.toMatch(banned));
+  });
+  it('в рецептах нет лука', () => {
+    const onion = new Set(['onion', 'red_onion', 'leek', 'green_onion']);
+    RECIPES.forEach((r) => {
+      r.ingredients.forEach((i) => { if (onion.has(i.p)) throw new Error(`${r.id}: лук в ингредиентах`); });
+      expect(`${r.title} ${r.steps.join(' ')}`).not.toMatch(/(^|[^а-яё])лук/i);
+    });
+  });
+  it('шаги с нагревом называют прибор', () => {
+    const dev = /(мультиварк|сковород|кастрюл|плит|духовк|сотейник|ковш|чайник|микроволн)/i;
+    RECIPES.filter((r) => r.device !== 'none').forEach((r) => {
+      if (!r.steps.some((st) => dev.test(st))) throw new Error(`${r.id}: не сказано, на чём готовить`);
+    });
   });
 });

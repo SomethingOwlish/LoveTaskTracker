@@ -7,6 +7,7 @@ import {
   subscribeMoods, subscribeMoodLegends, subscribeMurmur, subscribeUserState, saveUserState,
 } from './lib/db';
 import { Toasts, OfflineBar } from './components/Toasts';
+import { ShoppingDoneHost } from './components/FoodView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { dayKey } from './lib/util';
 import { projectsOf, allTags, tsMs } from './lib/util';
@@ -366,6 +367,7 @@ export default function App() {
       </nav>
 
       <Toasts />
+      <ShoppingDoneHost />
       <MoodReminder me={me} partner={users.find((u) => u.uid !== me.uid)} moods={moods} legends={moodLegends} />
 
       {showInbox && (
