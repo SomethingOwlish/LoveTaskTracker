@@ -1,9 +1,10 @@
-import { db } from '../firebase';
+import { db, auth } from '../firebase';
 import {
-  collection, doc, addDoc, setDoc, deleteDoc, onSnapshot, query, where, serverTimestamp, Timestamp, increment, arrayUnion, writeBatch,
+  collection, doc, addDoc, setDoc, deleteDoc, getDoc, getDocs, onSnapshot, query, where, limit, serverTimestamp, Timestamp,
+  increment, arrayUnion, writeBatch, deleteField,
 } from 'firebase/firestore';
 import { reportError } from './toast';
-import { addPurchase, consume, isComplex, toChecklist, weekKey } from './foodMath';
+import { addPurchase, consume, isComplex, toChecklist, weekKey, checkedPurchase, removePurchase } from './foodMath';
 import { createTask, updateTask } from './db';
 import { saveTx } from './budget';
 import BASE_PRODUCTS from '../food/products.json';
@@ -108,6 +109,63 @@ export async function markBought({ plan, pantry, spent, walletId, uid, known }) 
 
 /* Приготовили: запись в историю, «последний раз», списание из холодильника,
    отметка в плане (если блюдо было в плане). */
+/* ---------- Задача «Покупки» закрыта ----------
+   Отмеченные галочкой пункты сами ложатся в холодильник, а потом в шторке
+   (ShoppingDoneHost) предлагается внести сумму. Шина — как у тостов. */
+const shopListeners = new Set();
+export function onShoppingDone(fn) { shopListeners.add(fn); return () => shopListeners.delete(fn); }
+
+const isShoppingTask = (task) => (task.tags || []).includes('еда') && (task.checklist || []).length > 0;
+
+export async function applyShoppingDone(task) {
+  if (!isShoppingTask(task)) return null;
+  const snap = await getDocs(query(plansCol, where('shopping.taskId', '==', task.id), limit(1)));
+  if (snap.empty) return null;
+  const plan = { week: snap.docs[0].id, ...snap.docs[0].data() };
+  const sh = plan.shopping;
+  if (!sh || sh.boughtAt) return null; // уже отметили через «Купили» — второй раз не добавляем
+  const items = checkedPurchase(sh.items || [], task.checklist || []);
+  const pSnap = await getDoc(pantryRef);
+  const pantry = (pSnap.exists() && pSnap.data().items) || {};
+  const next = addPurchase(pantry, items);
+  const patch = Object.fromEntries(items.map((x) => [x.id, next[x.id]]));
+  const added = items.map((x) => ({ id: x.id, q: x.packs * x.pack }));
+  const uid = auth.currentUser?.email?.toLowerCase() || task.assigneeUid;
+  const batch = writeBatch(db);
+  if (items.length) batch.set(pantryRef, { items: patch }, { merge: true });
+  batch.set(doc(plansCol, plan.week), {
+    shopping: { ...sh, boughtAt: Timestamp.now(), boughtBy: uid, spent: 0, added },
+  }, { merge: true });
+  await batch.commit();
+  const res = { week: plan.week, plan, items, added, estimate: items.reduce((s, x) => s + (x.cost || 0), 0), uid };
+  shopListeners.forEach((fn) => fn(res));
+  return res;
+}
+
+// «Отменить» закрытие задачи: забрать добавленное обратно из холодильника.
+export async function revertShoppingDone(res) {
+  if (!res) return;
+  const pSnap = await getDoc(pantryRef);
+  const pantry = (pSnap.exists() && pSnap.data().items) || {};
+  const patch = removePurchase(pantry, res.added);
+  const batch = writeBatch(db);
+  if (Object.keys(patch).length) batch.set(pantryRef, { items: patch }, { merge: true });
+  batch.update(doc(plansCol, res.week), {
+    'shopping.boughtAt': deleteField(), 'shopping.boughtBy': deleteField(), 'shopping.spent': deleteField(), 'shopping.added': deleteField(),
+  });
+  await batch.commit();
+}
+
+// Сумма из шторки после закрытия задачи: расход в бюджет + бонус «в бюджете».
+export async function setShoppingSpent({ res, spent, walletId, known }) {
+  if (!(spent > 0)) return;
+  await saveTx(null, {
+    type: 'expense', amount: spent, category: 'Продукты', walletId: walletId || null, date: new Date(),
+    note: 'Покупки по плану еды', planned: false,
+  }, res.uid, known);
+  await setDoc(doc(plansCol, res.week), { shopping: { spent } }, { merge: true });
+}
+
 export async function markCooked({ recipe, uid, pantry, plan, mealId, leftovers, mult = 1 }) {
   const batch = writeBatch(db);
   const now = Timestamp.now();

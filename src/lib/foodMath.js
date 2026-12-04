@@ -162,7 +162,22 @@ export function itemLine(x) {
   const amount = x.packs > 1 ? `${x.packs} × ${fmtQty(x.pack, x.unit)}` : fmtQty(x.pack, x.unit);
   return `${x.name} — ${amount} · ~${x.cost} дин${x.gluten ? ' · проверить «bez glutena»' : ''}`;
 }
-export const toChecklist = (items, id = (i) => `f${i}`) => items.map((x, i) => ({ id: id(i), text: itemLine(x), done: false }));
+export const toChecklist = (items, id = (i) => `f${i}`) => items.map((x, i) => ({ id: id(i), text: itemLine(x), done: false, pid: x.id }));
+
+/* Какие позиции списка покупок отмечены галочкой в задаче. Пункт связан с
+   продуктом через pid; у старых задач pid нет — тогда по id «f<номер>» или по
+   совпадению текста. Пункты, добавленные в чеклист руками, пропускаются. */
+export function checkedPurchase(items, checklist) {
+  const byId = Object.fromEntries(items.map((x) => [x.id, x]));
+  const out = new Map();
+  checklist.filter((c) => c.done).forEach((c) => {
+    let x = c.pid ? byId[c.pid] : null;
+    if (!x) x = items.find((it) => itemLine(it) === c.text) || null;
+    if (!x && !c.pid) { const m = /^f(\d+)$/.exec(c.id || ''); if (m) x = items[Number(m[1])] || null; }
+    if (x) out.set(x.id, x);
+  });
+  return [...out.values()];
+}
 
 // Бюджет на еду = бюджет недели минус отложенное на вкусняшки.
 export const foodBudget = (plan) => Math.max(0, (plan?.budget ?? DEFAULT_BUDGET) - (plan?.treats ?? DEFAULT_TREATS));
@@ -176,6 +191,15 @@ export function addPurchase(pantry, items, at = Date.now()) {
     next[x.id] = { q: Math.round(q * 100) / 100, at };
   });
   return next;
+}
+// Отмена покупки: забрать добавленное ([{ id, q }]), не ниже нуля.
+export function removePurchase(pantry, added = [], at = Date.now()) {
+  const patch = {};
+  added.forEach(({ id, q }) => {
+    if (!pantry[id]) return;
+    patch[id] = { q: Math.max(0, Math.round((pantry[id].q - q) * 100) / 100), at };
+  });
+  return patch;
 }
 // Приготовили: списываем ингредиенты (не ниже нуля). Возвращает только изменённое.
 export function consume(pantry, recipe, mult = 1, at = Date.now()) {
