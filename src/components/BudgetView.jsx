@@ -313,7 +313,6 @@ function Overview({ ctx, newReceipts }) {
   const multiCur = new Set(activeWallets.map((w) => curOf(w, BASE))).size > 1;
   const { inP: monthTx, plannedList, prog, planExp } = usePlanState(ctx);
   const { income, expense } = totals(monthTx, BASE, fx);
-  const mp = monthPlan(monthTx, BASE, fx);
   // план по категориям — чтобы показать «потрачено из запланированного»
   const planByCat = {};
   plannedList.forEach((t) => { if (prog[t.id]) planByCat[t.category] = (planByCat[t.category] || 0) + prog[t.id].plan; });
@@ -324,6 +323,7 @@ function Overview({ ctx, newReceipts }) {
     const v = limitInBase(c, ctx.settings, BASE, (x, from, to) => convert(x, from, to, fx));
     if (v) limits[c] = v;
   });
+  const mp = monthPlan(monthTx, BASE, fx, limits);
   // категории с лимитом или планом показываем, даже если по ним ещё ничего не потрачено
   [...Object.keys(limits), ...Object.keys(planByCat)].forEach((c) => {
     if ((limits[c] || planByCat[c]) && !cats.some((x) => x.cat === c)) cats.push({ cat: c, sum: 0 });
@@ -342,11 +342,12 @@ function Overview({ ctx, newReceipts }) {
       {mp.plan > 0 && (
         <div className="card month-plan">
           <div className="mp-row"><span>Доход за месяц</span><Money value={mp.income} type="income" /></div>
-          <div className="mp-row"><span>План расходов</span><Money value={mp.plan} type="expense" /></div>
-          <div className="mp-row mp-total"><span>Остаётся</span><b className={mp.left < 0 ? 'bad' : ''}>{fmtB(mp.left)}</b></div>
-          {mp.income > 0 && mp.plan > 0 && (
-            <div className="hint" style={{ margin: '6px 0 0' }}>Доход — пришедший и ожидаемый. В плане — и уже оплаченное по нему, и ещё предстоящее.</div>
-          )}
+          <div className="mp-row"><span>Расходы месяца</span><Money value={mp.plan} type="expense" /></div>
+          {mp.parts.planned > 0 && <div className="mp-row mp-sub"><span>платежи по плану</span><span>{fmtB(mp.parts.planned)}</span></div>}
+          {mp.parts.limits > 0 && <div className="mp-row mp-sub"><span>лимиты на траты</span><span>{fmtB(mp.parts.limits)}</span></div>}
+          {mp.parts.extra > 0 && <div className="mp-row mp-sub"><span>траты без плана и лимита</span><span>{fmtB(mp.parts.extra)}</span></div>}
+          <div className="mp-row mp-total"><span>Остаётся свободных</span><b className={mp.left < 0 ? 'bad' : ''}>{fmtB(mp.left)}</b></div>
+          <div className="hint" style={{ margin: '6px 0 0' }}>Доход — пришедший и ожидаемый. Лимит входит целиком, даже если ещё не потрачен; если потратили больше плана или лимита — считается потраченное.</div>
         </div>
       )}
 

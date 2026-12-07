@@ -701,6 +701,7 @@ input[type='datetime-local']::-webkit-calendar-picker-indicator {
 .budget-hero .n { font-family: var(--font-display); font-size: 34px; font-weight: 900; color: var(--accent); margin-top: 4px; }
 .month-plan { margin-bottom: 12px; }
 .month-plan .mp-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 3px 0; }
+.month-plan .mp-sub { font-size: 13px; color: var(--text-dim); padding-left: 12px; }
 .month-plan .mp-total { border-top: 1px solid var(--border); margin-top: 4px; padding-top: 8px; font-size: 18px; }
 .month-plan .mp-total b { font-family: var(--font-display); font-weight: 900; color: var(--accent); }
 .month-plan .mp-total b.bad { color: var(--bad); }
