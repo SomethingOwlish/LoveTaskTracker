@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { salaryStarts, periodOf, inPeriod, prevPeriod, nextPeriod, lastPeriods, planProgress, periodEnd } from '../src/lib/budgetMath';
+import { salaryStarts, periodOf, inPeriod, prevPeriod, nextPeriod, lastPeriods, planProgress, periodEnd, monthPlan } from '../src/lib/budgetMath';
 
 const D = (y, m, d, h = 12) => new Date(y, m - 1, d, h);
 const starts = salaryStarts([{ date: D(2026, 10, 25) }, { date: D(2026, 11, 24) }, { date: D(2026, 12, 1), planned: true }]);
@@ -64,5 +64,22 @@ describe('план по категориям', () => {
     const salary = { type: 'income', planned: false, amount: 300000, fee: 30000, feeCategory: 'Налоги', currency: 'RSD' };
     const r = planProgress([plan('t', 48600, 28, 'Налоги')], [salary], 'RSD');
     expect(r.t.left).toBe(48600);
+  });
+});
+
+describe('бюджет месяца: доход − план', () => {
+  const D2 = (d) => new Date(2026, 11, d, 12);
+  const tx = (o) => ({ currency: 'RSD', fee: 0, items: [], date: D2(10), ...o });
+  it('доход (пришёл и ожидается) минус весь план, включая уже проведённое', () => {
+    const r = monthPlan([
+      tx({ id: 's', type: 'income', amount: 300000, fee: 30000, salary: true }), // пришла зарплата
+      tx({ id: 'g', type: 'income', amount: 50000, planned: true }), // ждём
+      tx({ id: 'rec_u_1', type: 'expense', amount: 22000, category: 'Коммуналка', recurringId: 'u' }), // проведено из плана
+      tx({ id: 'p1', type: 'expense', amount: 4000, category: 'Коты', fromPlan: true, planAmount: 10000 }), // провели остаток
+      tx({ id: 'plan_x', type: 'expense', amount: 12000, category: 'Коммуналка', planned: true }),
+      tx({ id: 'sv', type: 'transfer', amount: 7000, planned: true, toWalletId: 'savings' }),
+      tx({ id: 'o', type: 'expense', amount: 6000, category: 'Коты' }), // обычная трата — не план
+    ], 'RSD');
+    expect(r).toEqual({ income: 320000, plan: 51000, left: 269000 });
   });
 });

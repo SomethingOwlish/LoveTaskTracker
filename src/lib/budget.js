@@ -155,6 +155,8 @@ function txData(d) {
     recurringId: d.recurringId || null,
     // проведена из плана — её сумма не вычитается из других планов (planProgress)
     fromPlan: !!d.fromPlan,
+    // сумма по плану, если при проведении записали только остаток
+    planAmount: d.planAmount != null ? Number(d.planAmount) : null,
     walletId: d.walletId || null,
     toWalletId: d.type === 'transfer' ? d.toWalletId || null : null,
     category: d.type === 'transfer' ? 'Перевод' : d.category || 'Другое',
@@ -199,6 +201,7 @@ export async function saveTx(prev, d, authorUid, known) {
   const data = txData({
     ...d,
     recurringId: d.recurringId ?? prev?.recurringId,
+    planAmount: d.planAmount ?? prev?.planAmount,
     fromPlan: d.fromPlan ?? (prev?.fromPlan || (prev?.planned && !d.planned)),
   });
   if (prev) batch.update(ref, { ...data, updatedAt: serverTimestamp() });
@@ -226,6 +229,7 @@ export async function commitPlanned(tx, known, amount) {
   const batch = writeBatch(db);
   const patch = { planned: false, fromPlan: true, date: Timestamp.now() };
   if (amount != null && amount > 0 && Math.abs(amount - tx.amount) > 0.004) {
+    patch.planAmount = tx.amount;
     patch.amount = Math.round(amount * 100) / 100;
     patch.items = [];
     if (tx.origAmount) patch.origAmount = Math.round((tx.origAmount * amount / tx.amount) * 100) / 100;
