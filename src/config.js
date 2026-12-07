@@ -6,7 +6,7 @@
 // человека (в приложении можно переназначить). Пусто — линкуется вручную там же.
 export const USERS = {
   'argentummortis@gmail.com': { name: 'Совушка', avatar: 'owl', enka: '' },
-  'arentakasi@gmail.com': { name: 'Гусик', avatar: 'goose', enka: '' },
+  'arentakasi@gmail.com': { name: 'Гусик', avatar: 'goose', enka: 'arentakasi' },
 };
 
 export const ALLOWED_EMAILS = Object.keys(USERS);
