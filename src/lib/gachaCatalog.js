@@ -136,6 +136,27 @@ export function applyDrops(game, owned, catalog, drops) {
   return { owned: next, changed };
 }
 
+// «Отметить списком»: имена через строку или запятую (рус. или англ., регистр и
+// знаки не важны) → кого отметить «есть». Уже отмеченных не трогаем.
+export function markByNames(catalog, owned, text) {
+  const norm = (x) => String(x || '').toLowerCase().replace(/[^a-zа-яё0-9]+/gi, '');
+  const by = new Map();
+  for (const c of catalog || []) for (const n of [c.name, c.en]) if (n && !by.has(norm(n))) by.set(norm(n), c);
+  const names = String(text || '').split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean);
+  const next = { ...owned };
+  const added = [], already = [], missing = [];
+  const seen = new Set();
+  for (const n of names) {
+    const c = by.get(norm(n));
+    if (!c) { missing.push(n); continue; }
+    if (seen.has(c.id)) continue;
+    seen.add(c.id);
+    if (next[c.id]) already.push(c.name);
+    else { next[c.id] = { cons: 0 }; added.push(c.name); }
+  }
+  return { owned: next, added, already, missing };
+}
+
 export function customChar({ name, r, el, img, d }) {
   return {
     id: 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
