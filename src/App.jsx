@@ -24,6 +24,7 @@ const MurmurView = lazy(() => import('./components/MurmurView').then((m) => ({ d
 const GameView = lazy(() => import('./components/GameView').then((m) => ({ default: m.GameView })));
 const GachaView = lazy(() => import('./components/GachaView').then((m) => ({ default: m.GachaView })));
 const BudgetView = lazy(() => import('./components/BudgetView').then((m) => ({ default: m.BudgetView })));
+const SerbianView = lazy(() => import('./components/serbian/SerbianView').then((m) => ({ default: m.SerbianView })));
 import { loadPref, savePref } from './components/Sheet';
 
 // Ярлык PWA / ссылка вида ?tab=tasks&view=today открывает нужный экран сразу.
@@ -45,7 +46,7 @@ const TABS = [
   ['profile', 'fa-regular fa-user', 'Профиль'],
 ];
 // Разделы без кнопки в нижней панели — открываются из профиля.
-const SUB_TABS = { gacha: 'profile' };
+const SUB_TABS = { gacha: 'profile', serbian: 'profile' };
 const isTab = (k) => TABS.some(([t]) => t === k) || k in SUB_TABS;
 
 const DEFAULT_ACCENT = { academia: '#d99873', cyberpunk: '#00f2ff', rowan: '#d0342c', dusk: '#8350c4' };
@@ -344,6 +345,12 @@ export default function App() {
             <GachaView me={me} users={users} />
           </>
         )}
+        {tab === 'serbian' && (
+          <>
+            <button type="button" className="btn btn-sm btn-ghost back-btn" onClick={() => setTab('profile')}><i className="fa-solid fa-arrow-left" /> Профиль</button>
+            <SerbianView me={me} users={users} />
+          </>
+        )}
         {tab === 'profile' && (
           <ProfileView
             tasks={tasks} me={me} users={users}
@@ -351,6 +358,7 @@ export default function App() {
             projectColors={projectColors} setProjectColor={setProjectColor} pushPrefs={pushPrefs}
             calendarProjects={calendarProjects} setCalendarProjects={setCalendarProjects}
             onOpenGacha={() => setTab('gacha')}
+            onOpenSerbian={() => setTab('serbian')}
           />
         )}
         </Suspense>

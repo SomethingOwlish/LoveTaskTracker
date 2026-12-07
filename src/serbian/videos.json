@@ -1,0 +1,11 @@
+[
+  { "id": "pl-korak", "kind": "playlist", "yt": "PL7VE12dMfuDwu0-lnNGdY1AGSVlcKw5h6", "title": "Сербский шаг за шагом (Корак по корак)", "lang": "ru", "level": "A1–B1", "topic": "Грамматика по порядку", "note": "Плейлист: вся грамматика от азбуки — удобно смотреть параллельно с модулями." },
+  { "id": "pl-padezi", "kind": "playlist", "yt": "PLeanZtwWD70DtuOFdmooTWFB3lTdaqAGP", "title": "Падежи в сербском языке", "lang": "ru", "level": "A1–A2", "topic": "Падежи", "note": "Плейлист с упражнениями по каждому падежу." },
+  { "id": "v-samost", "kind": "video", "yt": "NZvgb4I8vfU", "title": "Сербский язык — как выучить самостоятельно", "lang": "ru", "level": "старт", "topic": "С чего начать" },
+  { "id": "v-uvod-padezi", "kind": "video", "yt": "H0HvraF8hl8", "title": "Урок 41. Введение в падежи", "lang": "ru", "level": "A1", "topic": "Падежи" },
+  { "id": "v-lok-dat", "kind": "video", "yt": "qx65_qkmDD0", "title": "Предложный и дательный падежи", "lang": "ru", "level": "A1–A2", "topic": "Падежи" },
+  { "id": "v-lokativ", "kind": "video", "yt": "Nx7hcH7opmk", "title": "Предложный падеж — запоминаем раз и навсегда", "lang": "ru", "level": "A1–A2", "topic": "Падежи" },
+  { "id": "v-vokativ", "kind": "video", "yt": "8-s9t2PaRBA", "title": "Звательный падеж", "lang": "ru", "level": "A2", "topic": "Падежи" },
+  { "id": "v-gen-mn", "kind": "video", "yt": "hZ8XHeObUwQ", "title": "Родительный падеж множественного числа", "lang": "ru", "level": "A2–B1", "topic": "Падежи" },
+  { "id": "v-gen-mn2", "kind": "video", "yt": "45fVsfbqkH8", "title": "Родительный мн. ч. — разбор", "lang": "ru", "level": "A2–B1", "topic": "Падежи" }
+]

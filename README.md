@@ -187,6 +187,29 @@ node scripts/gacha-catalog.mjs
 
 Скрипт берёт русские имена, звёздность, стихии, описания и картинки из открытой базы Project Amber (gi.yatta.moe / sr.yatta.moe) и перезаписывает `src/gacha/genshin.json` и `src/gacha/hsr.json`. Для Endfield такой базы нет — новых героев дописывай в `src/gacha/endfield.json` (или прямо в приложении кнопкой «+»). Советы по отрядам: `src/gacha/guides.json` — собранные с сайтов гайдов (с полем `src` — источник), `src/gacha/guides.js` — ручные правки поверх, по английскому имени.
 
+### Сербский: уроки и озвучка
+
+Раздел «Сербский» открывается из профиля. Уроки лежат паками в `src/serbian/packs/*.json`
+(схема и правила языка — `src/serbian/README.md`, проверка — `npm test`). Прогресс у каждого
+свой: `srProgress/{email}` (баллы, серия, пройденные уроки) и `srCards/{email}` (повторение).
+Видео под программу — `src/serbian/videos.json`.
+
+Озвучка: сначала готовые mp3 нейроголосами, иначе голос браузера (сербский есть в Edge,
+на iPhone — хорватский, он читает латиницу). Сделать mp3 бесплатно:
+
+1. На [portal.azure.com](https://portal.azure.com) создать ресурс **Speech** с тарифом **Free F0**
+   (0,5 млн символов в месяц; весь курс — около 150 тыс.). На F0 сверх лимита не списывают —
+   запросы просто перестают проходить.
+2. Взять из ресурса ключ и регион и запустить:
+
+```bash
+AZURE_SPEECH_KEY=ключ AZURE_SPEECH_REGION=westeurope node scripts/serbian-tts.mjs
+```
+
+Скрипт кладёт файлы в `public/audio/sr/` и обновляет `src/serbian/audio.json`. На F0 около
+20 запросов в минуту, поэтому первый прогон идёт пару часов; его можно прерывать —
+готовое не переозвучивается. После новых паков запустить ещё раз и закоммитить mp3.
+
 ---
 
 ## Важно после обновления
@@ -201,7 +224,7 @@ node scripts/gacha-catalog.mjs
 (`balance`, `income`/`expense`), которые меняются тем же батчем, что и операция.
 
 Новые разделы хранятся в новых коллекциях Firestore (`moods`, `moodLegends`,
-`murmur`, `wallets`, `budgetTx`, `budgetProjects`, `receipts`, `receiptImages`).
+`murmur`, `wallets`, `budgetTx`, `budgetProjects`, `receipts`, `receiptImages`, `srProgress`, `srCards`).
 **Перед деплоем вставь обновлённый `firestore.rules` в консоль Firebase
 (Firestore → Rules) и опубликуй**, иначе эти разделы будут пустыми с ошибкой доступа.
 

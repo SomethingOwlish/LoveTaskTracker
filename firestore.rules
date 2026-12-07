@@ -200,6 +200,18 @@ service cloud.firestore {
       allow delete: if allowed() && id.matches(me() + '_.*');
     }
 
+    // ---------- Сербский ----------
+    // id — email владельца: у каждого свой прогресс и карточки, читать можно обоим.
+    match /srProgress/{id} {
+      allow read: if allowed();
+      allow write: if allowed() && id == me();
+    }
+    match /srCards/{id} {
+      allow read: if allowed();
+      allow write: if allowed() && id == me()
+        && (!request.resource.data.keys().hasAny(['cards']) || request.resource.data.cards is map);
+    }
+
     // ---------- Вишлист ----------
     match /wishlist/{id} {
       allow read, delete: if allowed();
