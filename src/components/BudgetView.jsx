@@ -294,10 +294,14 @@ export function usePlanState(ctx) {
     const plannedList = inP.filter((t) => t.planned);
     const prog = planProgress(plannedList, inP, BASE, fx);
     // остаток плана: у расходов — минус уже потраченное в категории (+ комиссия)
-    const planExp = plannedList.filter((t) => t.type === 'expense').reduce((s, t) => {
+    const expLeft = plannedList.filter((t) => t.type === 'expense').reduce((s, t) => {
       const fee = convert(Number(t.fee) || 0, curOf(t, BASE), BASE, fx);
       return s + (prog[t.id]?.left ?? 0) + fee;
     }, 0);
+    // у перевода между своими кошельками из общей суммы уходит только комиссия
+    const transferFees = plannedList.filter((t) => t.type === 'transfer')
+      .reduce((s, t) => s + convert(Number(t.fee) || 0, curOf(t, BASE), BASE, fx), 0);
+    const planExp = expLeft + transferFees;
     const planInc = plannedSum(plannedList, 'income', fx);
     return { inP, plannedList, prog, planExp, planInc };
   }, [txs, period, fx]);
