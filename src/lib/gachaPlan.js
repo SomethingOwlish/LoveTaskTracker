@@ -1,6 +1,6 @@
 // План развития и прикидка отрядов — всё вводится вручную (у HoYoLAB нет
-// открытого API, у Endfield тоже). Чистая логика, тесты в test/gacha.test.js.
-import { GAMES } from './gacha.js';
+// открытого API, у Endfield и Arknights тоже; Genshin, HSR, ZZZ и Endfield — ещё из Enka). Чистая логика, тесты в test/gacha.test.js.
+import { GAMES, talentMaxOf } from './gacha.js';
 
 // Статы, которые чаще всего пишут в гайдах. pct — в процентах.
 export const STATS = {
@@ -12,6 +12,14 @@ export const STATS = {
     ['hp', 'HP'], ['atk', 'Сила атаки'], ['def', 'Защита'], ['spd', 'Скорость'],
     ['cr', 'Шанс крита', 1], ['cd', 'Крит. урон', 1], ['be', 'Эффект пробития', 1],
     ['ehr', 'Шанс эффекта', 1], ['err', 'Восст. энергии', 1], ['res', 'Сопр. эффектам', 1],
+  ],
+  zzz: [
+    ['hp', 'HP'], ['atk', 'Сила атаки'], ['def', 'Защита'], ['impact', 'Импульс'],
+    ['cr', 'Шанс крита', 1], ['cd', 'Крит. урон', 1], ['pen', 'Пробивание', 1],
+    ['ap', 'Контроль аномалии'], ['am', 'Знание аномалии'], ['er', 'Восст. энергии'],
+  ],
+  arknights: [
+    ['hp', 'HP'], ['atk', 'Атака'], ['def', 'Защита'], ['res', 'Сопр. магии'],
   ],
   endfield: [
     ['hp', 'HP'], ['atk', 'Атака'], ['def', 'Защита'],
@@ -27,7 +35,7 @@ export function emptyChar(game, name) {
   return {
     id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
     name: name.trim(), level: 1, levelTarget: g.levelMax,
-    talents: g.talents.map(() => 1), talentTargets: g.talents.map(() => Math.min(9, g.talentMax)),
+    talents: g.talents.map(() => 1), talentTargets: g.talents.map((_, i) => Math.min(9, talentMaxOf(game, i))),
     cons: 0, weapon: '', gear: 0, gearTarget: 3,
     stats: {}, targets: {}, mats: [], note: '',
   };

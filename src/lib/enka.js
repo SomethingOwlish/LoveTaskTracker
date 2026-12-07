@@ -13,9 +13,11 @@ import { emptyChar } from './gachaPlan.js';
 export const ENKA_UI = 'https://enka.network/ui/';
 export const ui = (path) => (path ? (/^https?:/.test(path) ? path : `${ENKA_UI}${path.replace(/^\/?(ui\/)?/, '').replace(/\.png$/, '')}.png`) : '');
 
-// hoyo_type в профиле Enka. Остальные игры (ZZZ) показываем, но не тащим.
-export const HOYO_GAMES = { 0: 'genshin', 1: 'hsr', 3: 'endfield' };
+// hoyo_type в профиле Enka. Неизвестные игры показываем, но не тащим.
+export const HOYO_GAMES = { 0: 'genshin', 1: 'hsr', 2: 'zzz', 3: 'endfield' };
 export const gameOfHoyo = (type) => HOYO_GAMES[type] || null;
+// В каких играх «Развитие» умеет подтягивать билды
+export const ENKA_GAMES = Object.values(HOYO_GAMES);
 
 export const profileUrl = (user) => `https://enka.network/u/${encodeURIComponent(user)}/`;
 
@@ -302,9 +304,102 @@ export function fromStarRail(avatarId, a, dict, catalog = []) {
   };
 }
 
+/* ---------------- Zenless Zone Zero ---------------- */
+
+// Итоговых статов Enka для ZZZ тоже не отдаёт (их считает сайт по формулам) —
+// берём уровень, майндскейп, навыки, амплификатор и диски; статы — вручную.
+// Порядок навыков — как GAMES.zzz.talents; число — Index в SkillLevelList.
+const ZZZ_SKILLS = [0, 2, 6, 1, 3];
+const ZZZ_SLOTS = 6;
+// Значения статов: проценты хранятся в сотых долях процента (2400 = 24%),
+// восстановление энергии — в сотых (120 = 1.2).
+export function zzzStat(dict, id, val) {
+  const [l, kind] = dict.zzz.stats[String(id)] || [String(id || '?'), ''];
+  if (kind === '%') return { l, v: `${round1(val / 100)}%` };
+  if (kind === '.') return { l, v: String(round1(val / 100)) };
+  return { l, v: String(Math.floor(val)) };
+}
+const zzzList = (x) => (Array.isArray(x) ? x : Object.entries(x || {}).map(([Index, Level]) => ({ Index: Number(Index), Level })));
+
+// Порог оценки дисков: ролл крита 2.4% / крит. урона 4.8% (≈4.8 КЦ), дисков 6.
+export function zzzGearLevel(pieces, cv) {
+  if (!pieces) return 0;
+  if (pieces < ZZZ_SLOTS || cv < 40) return 1;
+  if (cv < 80) return 2;
+  if (cv < 120) return 3;
+  return 4;
+}
+
+export function fromZenless(avatarId, a, dict, catalog = []) {
+  const id = String(a.Id ?? avatarId);
+  const info = dict.zzz.chars[id] || {};
+  const cat = catalog.find((c) => String(c.id) === id) || null;
+  const level = a.Level || 1;
+  const cons = a.TalentLevel || 0;
+  const skills = Object.fromEntries(zzzList(a.SkillLevelList).map((x) => [Number(x.Index), x.Level]));
+  // майндскейп 3 и 5 дают по +2 ко всем навыкам, кроме ядра
+  const bonus = (cons >= 3 ? 2 : 0) + (cons >= 5 ? 2 : 0);
+  const talents = ZZZ_SKILLS.map((idx, i) => ({ l: GAMES.zzz.talents[i], lv: skills[idx] || 1, b: bonus }));
+  talents.push({ l: GAMES.zzz.talents[5], lv: (a.CoreSkillEnhancement || 0) + 1, b: 0 });
+
+  const w = a.Weapon;
+  const wd = w ? dict.zzz.weapons[String(w.Id)] : null;
+  const weapon = w ? {
+    n: wd?.n || 'Амплификатор', icon: wd ? ui(wd.icon) : '', r: wd?.r || 0,
+    lv: w.Level || 1, ref: w.UpgradeLevel || 1,
+    // приблизительные формулы из документации Enka
+    stats: wd ? [
+      zzzStat(dict, wd.main[0], wd.main[1] * (1 + 0.1568166666666667 * (w.Level || 0) + 0.8922 * (w.BreakLevel || 0))),
+      zzzStat(dict, wd.sec[0], wd.sec[1] * (1 + 0.3 * (w.BreakLevel || 0))),
+    ] : [],
+  } : null;
+
+  const discs = [...(a.EquippedList || [])].sort((x, y) => (x.Slot || 0) - (y.Slot || 0));
+  const SCALE = { 5: 0.2, 4: 0.25, 3: 0.3 };
+  const gear = discs.map((d) => {
+    const e = d.Equipment || {};
+    const it = dict.zzz.items[String(e.Id)] || {};
+    const suit = dict.zzz.suits[it.suit] || {};
+    const main = (e.MainPropertyList || [])[0];
+    return {
+      icon: suit.icon ? ui(suit.icon) : '', set: suit.n || '', r: it.r || 0, lv: e.Level ?? null,
+      main: main ? zzzStat(dict, main.PropertyId, main.PropertyValue * (1 + (e.Level || 0) * (SCALE[it.r] || 0.2))) : null,
+      // PropertyLevel — сколько раз выпал этот стат (1 + улучшения)
+      subs: (e.RandomPropertyList || []).map((p) => zzzStat(dict, p.PropertyId, p.PropertyValue * (p.PropertyLevel || 1))),
+    };
+  });
+  const crit = discs.map((d) => {
+    const subs = d.Equipment?.RandomPropertyList || [];
+    const get = (pid) => { const p = subs.find((x) => x.PropertyId === pid); return p ? (p.PropertyValue * (p.PropertyLevel || 1)) / 100 : 0; };
+    return { cr: get(20103), cd: get(21103) };
+  });
+  const cv = round1(critValue(crit));
+  const setCount = {};
+  gear.forEach((g) => { if (g.set) setCount[g.set] = (setCount[g.set] || 0) + 1; });
+  const sets = Object.entries(setCount).filter(([, n]) => n >= 2).map(([n, k]) => ({ n, k: k >= 4 ? 4 : 2 }));
+  const art = info.skins?.[a.SkinId] || info.art;
+
+  return {
+    key: id,
+    catalogId: cat ? cat.id : null,
+    name: cat?.name || info.n || `Агент ${id}`,
+    plan: {
+      level, cons, talents: talents.map((t) => t.lv),
+      weapon: weapon ? `${weapon.n} Ф${weapon.ref}` : '',
+      gear: zzzGearLevel(gear.length, cv), stats: null,
+    },
+    card: {
+      game: 'zzz', el: cat?.el || info.el || '', r: info.r || cat?.r || 5,
+      art: art ? ui(art) : '', icon: cat?.img || (info.side ? ui(info.side) : ''),
+      level, cons, talents, weapon, gear, sets, cv, stats: [],
+    },
+  };
+}
+
 export function parseBuild(game, avatarId, data, dict, catalog) {
   if (game === 'genshin') return fromGenshin(avatarId, data, dict, catalog);
   if (game === 'hsr') return fromStarRail(avatarId, data, dict, catalog);
+  if (game === 'zzz') return fromZenless(avatarId, data, dict, catalog);
   return fromEndfield(avatarId, data, dict, catalog);
 }
 

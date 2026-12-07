@@ -1,8 +1,13 @@
 #!/usr/bin/env node
-// Обновить каталог персонажей Genshin и HSR из открытых баз Project Amber
-// (gi.yatta.moe / sr.yatta.moe): русские имена, звёздность, стихия, оружие/путь,
-// короткое описание и картинка. Запуск: `node scripts/gacha-catalog.mjs`.
-// Пишет src/gacha/genshin.json и src/gacha/hsr.json.
+// Обновить каталог персонажей из открытых баз:
+//  • Genshin и HSR — Project Amber (gi.yatta.moe / sr.yatta.moe): русские имена,
+//    звёздность, стихия, оружие/путь, короткое описание и картинка;
+//  • ZZZ — справочник Enka.Network (официальные русские имена, ранг, стихия,
+//    специализация, иконка); id совпадают с Enka, поэтому билды находят героя;
+//  • Arknights (старый) — игровые данные глобальной версии (ArknightsGameData_YoStar).
+//    Официального русского перевода у игры нет — имена английские.
+// Запуск: `node scripts/gacha-catalog.mjs` (все) или `node scripts/gacha-catalog.mjs zzz arknights`.
+// Пишет src/gacha/{genshin,hsr,zzz,arknights}.json.
 // Endfield в этих базах нет — его каталог (src/gacha/endfield.json) правится руками.
 // Анонсированных, которых в базах ещё нет, вписывай в src/gacha/upcoming.json:
 // когда персонаж появится в базе, анонс скроется сам (сверка по имени).
@@ -111,7 +116,56 @@ async function hsr() {
   return out.sort((a, b) => b.rel - a.rel);
 }
 
-for (const [name, fn] of [['genshin', genshin], ['hsr', hsr]]) {
+// Enka: основная стихия — последняя «обычная» (у Мияби FireFrost + Ice → Ice)
+const ZZZ_BASE_EL = ['Physics', 'Fire', 'Ice', 'Elec', 'Ether', 'Wind', 'Lumen'];
+async function zzz() {
+  const raw = async (path) => {
+    const r = await fetch(`https://raw.githubusercontent.com/EnkaNetwork/API-docs/master/store/zzz/${path}`, { headers: { 'user-agent': 'gacha-catalog-script' } });
+    if (!r.ok) throw new Error(`${r.status} ${path}`);
+    return r.json();
+  };
+  const [avatars, locs] = await Promise.all([raw('avatars.json'), raw('locs.json')]);
+  const out = [];
+  for (const [id, a] of Object.entries(avatars)) {
+    const els = a.ElementTypes || [];
+    out.push({
+      id,
+      name: locs.ru?.[a.Name] || locs.en?.[a.Name] || id,
+      en: locs.en?.[a.Name] || '',
+      r: Number(a.Rarity) + 1, // 4 = S → 5, 3 = A → 4
+      el: [...els].reverse().find((e) => ZZZ_BASE_EL.includes(e)) || els[0] || null,
+      w: a.ProfessionType || null,
+      img: a.CircleIcon ? `https://enka.network${a.CircleIcon}` : '',
+      d: '',
+    });
+  }
+  // новые агенты — с бо́льшими номерами
+  return out.sort((x, y) => Number(y.id) - Number(x.id));
+}
+
+async function arknights() {
+  const r = await fetch('https://raw.githubusercontent.com/Kengxxiao/ArknightsGameData_YoStar/main/en_US/gamedata/excel/character_table.json', { headers: { 'user-agent': 'gacha-catalog-script' } });
+  if (!r.ok) throw new Error(`${r.status} character_table`);
+  const table = await r.json();
+  const PROF = ['PIONEER', 'WARRIOR', 'TANK', 'SNIPER', 'CASTER', 'MEDIC', 'SUPPORT', 'SPECIAL'];
+  const out = [];
+  for (const [id, c] of Object.entries(table)) {
+    if (!id.startsWith('char_') || c.isNotObtainable || !PROF.includes(c.profession)) continue;
+    const rar = Number(String(c.rarity).replace('TIER_', ''));
+    if (rar < 3) continue; // роботы и 1–2★ в крутках не важны
+    out.push({
+      id, name: c.name, en: c.name, r: rar, el: c.profession, w: c.position || null,
+      img: `https://raw.githubusercontent.com/yuanyan3060/ArknightsGameResource/main/avatar/${id}.png`, d: '',
+    });
+  }
+  // номер в id растёт с выходом героя (char_1035_… новее char_002_…)
+  const num = (x) => Number((x.id.match(/^char_(\d+)/) || [])[1] || 0);
+  return out.sort((a, b) => b.r - a.r || num(b) - num(a));
+}
+
+const ALL = { genshin, hsr, zzz, arknights };
+const only = process.argv.slice(2).filter((x) => ALL[x]);
+for (const [name, fn] of Object.entries(ALL).filter(([k]) => !only.length || only.includes(k))) {
   const list = await fn();
   await writeFile(new URL(`${name}.json`, OUT), JSON.stringify(list, null, 0).replace(/\},\{/g, '},\n{') + '\n');
   console.log(`${name}: ${list.length} персонажей`);

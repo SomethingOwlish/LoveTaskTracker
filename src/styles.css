@@ -1589,6 +1589,12 @@ button.food-pantry-q { background: none; border: 0; border-bottom: 1px dashed cu
   -webkit-mask-image: linear-gradient(to left, #000 55%, transparent 100%), linear-gradient(to bottom, #000 60%, transparent 100%);
   -webkit-mask-composite: source-in; mask-image: linear-gradient(to left, #000 55%, transparent 100%), linear-gradient(to bottom, #000 60%, transparent 100%); mask-composite: intersect; }
 .ek-endfield .ek-art { right: -8%; width: 80%; object-position: center 20%; }
+/* ZZZ: портрет агента — квадратный, лицо ближе к центру */
+/* переключатель игр: пять штук — на телефоне без иконок и плотнее */
+.gc-games button { padding-left: 6px; padding-right: 6px; }
+@media (max-width: 480px) { .gc-games button { font-size: 12.5px; padding-left: 2px; padding-right: 2px; } .gc-games button i { display: none; } }
+.ek-zzz .ek-art { right: -14%; width: 84%; object-position: center 25%; }
+.ek-x.lock { cursor: default; opacity: .5; }
 .ek-shade { position: absolute; z-index: -1; inset: 0; background: linear-gradient(90deg, rgba(11,10,16,.85) 0%, rgba(11,10,16,.35) 45%, transparent 70%); height: 340px; }
 .ek-top { padding: 18px 18px 0; min-height: 250px; display: flex; flex-direction: column; }
 .ek-stars { color: #f6c75b; letter-spacing: 2px; font-size: 13px; text-shadow: 0 1px 4px rgba(0,0,0,.6); }

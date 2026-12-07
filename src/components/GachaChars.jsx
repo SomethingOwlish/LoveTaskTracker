@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Sheet, Seg, loadPref, savePref } from './Sheet';
 import { toast, reportError } from '../lib/toast';
-import { GAMES } from '../lib/gacha';
+import { GAMES, rarityLabel } from '../lib/gacha';
 import { emptyChar } from '../lib/gachaPlan';
 import {
   loadCatalog, mergeCatalog, filterCatalog, ELEMENTS, WEAPONS, elementOf, guideLink, customChar, nameHints,
@@ -21,9 +21,18 @@ export function useCatalog(game, roster) {
   return useMemo(() => (base ? mergeCatalog(game, base, roster?.custom, roster?.owned) : null), [game, base, roster]);
 }
 
-export function Stars({ n, top }) {
-  return <span className={`gc-stars r${n >= top ? 'top' : n === top - 1 ? 'mid' : ''}`}>{'★'.repeat(n)}</span>;
+// game — чтобы у ZZZ показать ранг буквой (S/A), а не звёзды
+export function Stars({ n, top, game }) {
+  const rank = game && GAMES[game].ranks?.[n];
+  return <span className={`gc-stars r${n >= top ? 'top' : n === top - 1 ? 'mid' : ''}`}>{rank || '★'.repeat(n)}</span>;
 }
+
+// Что за список героев и откуда — под фильтрами
+const CATALOG_NOTE = {
+  zzz: 'Список и русские имена — из базы Enka.Network (официальная локализация). Описаний там нет. Нового агента нет — добавь кнопкой',
+  endfield: 'Для Endfield открытой базы нет: список сверен с вики вручную, картинки — с Prydwen. Нет кого-то — добавь кнопкой',
+  arknights: 'Список — из игровых данных глобальной версии. Официального русского перевода у Arknights нет, поэтому имена английские; вместо стихий — классы. Нет кого-то — добавь кнопкой',
+};
 
 export function CharImg({ c, game, size = 64 }) {
   const [bad, setBad] = useState(false);
@@ -66,7 +75,7 @@ export function NameInput({ game, catalog, value, onChange, r, placeholder, clas
               <CharImg c={c} game={game} size={28} />
               <span className="gc-hint-name">{c.name}{c.en && c.en !== c.name ? <span className="hint"> · {c.en}</span> : null}</span>
               {c.soon && <span className="gc-soon">анонс</span>}
-              <Stars n={c.r} top={G.top} />
+              <Stars n={c.r} top={G.top} game={game} />
             </button>
           ))}
         </div>
@@ -106,7 +115,7 @@ export function CharsSection({ uid, game, mine, roster, save }) {
     <div>
       <div className="gc-own-sum">
         <span>Есть <b>{ownCount}</b> из {list.length}</span>
-        <span>{G.top}★: <b>{ownTop}</b></span>
+        <span>{rarityLabel(game, G.top)}: <b>{ownTop}</b></span>
         {mine && (
           <span className="gc-own-btns">
             <button className={`btn btn-sm ${quick ? 'btn-accent' : ''}`} onClick={() => setQuick(!quick)} title="Нажатие по карточке сразу отмечает «есть / нет»">
@@ -121,8 +130,8 @@ export function CharsSection({ uid, game, mine, roster, save }) {
       <input className="input mb" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Поиск по имени (рус. или англ.)" />
       <Seg className="seg-sm mb" value={show} onChange={setShow} options={[['all', 'Все'], ['own', 'Есть'], ['missing', 'Нет']]} />
       <div className="chips mb gc-filters">
-        <button className={`chip pick ${rarity === 'all' ? 'on' : ''}`} onClick={() => setRarity('all')}>Все ★</button>
-        {rarities.map((r) => <button key={r} className={`chip pick ${rarity === r ? 'on' : ''}`} onClick={() => setRarity(rarity === r ? 'all' : r)}>{r}★</button>)}
+        <button className={`chip pick ${rarity === 'all' ? 'on' : ''}`} onClick={() => setRarity('all')}>{G.ranks ? 'Все ранги' : 'Все ★'}</button>
+        {rarities.map((r) => <button key={r} className={`chip pick ${rarity === r ? 'on' : ''}`} onClick={() => setRarity(rarity === r ? 'all' : r)}>{rarityLabel(game, r)}</button>)}
         {Object.entries(ELEMENTS[game]).filter(([k]) => list.some((c) => c.el === k)).map(([k, [label, color]]) => (
           <button key={k} className={`chip pick ${el === k ? 'on' : ''}`} onClick={() => setEl(el === k ? 'all' : k)}>
             <span className="gc-dot" style={{ background: color }} />{label}
@@ -130,8 +139,8 @@ export function CharsSection({ uid, game, mine, roster, save }) {
         ))}
       </div>
 
-      {game === 'endfield' && (
-        <p className="hint"><i className="fa-solid fa-circle-info" /> Для Endfield открытой базы нет: список сверен с вики вручную, картинки — с Prydwen. Нет кого-то — добавь кнопкой <i className="fa-solid fa-plus" />.</p>
+      {CATALOG_NOTE[game] && (
+        <p className="hint"><i className="fa-solid fa-circle-info" /> {CATALOG_NOTE[game]} <i className="fa-solid fa-plus" />.</p>
       )}
       {!shown.length && <div className="empty">Никого не нашла</div>}
 
@@ -145,7 +154,7 @@ export function CharsSection({ uid, game, mine, roster, save }) {
             {c.soon && <span className="gc-soon gc-soon-cell">анонс</span>}
             <span className="gc-cell-name">{c.name}</span>
             <span className="gc-cell-meta">
-              <Stars n={c.r} top={G.top} />
+              <Stars n={c.r} top={G.top} game={game} />
               {c.el && <span className="gc-dot" style={{ background: elementOf(game, c.el)[1] }} title={elementOf(game, c.el)[0]} />}
             </span>
           </button>
@@ -198,7 +207,7 @@ function CharInfoSheet({ game, c, mine, roster, save, setOwned, onClose }) {
       <div className="gc-info-head">
         <CharImg c={c} game={game} size={96} />
         <div>
-          <Stars n={c.r} top={G.top} />
+          <Stars n={c.r} top={G.top} game={game} />
           {c.en && c.en !== c.name && <div className="hint" style={{ margin: '2px 0' }}>{c.en}</div>}
           <div className="gc-tags">
             {elem && <span className="chip"><span className="gc-dot" style={{ background: elem[1] }} />{elem[0]}</span>}
@@ -219,7 +228,7 @@ function CharInfoSheet({ game, c, mine, roster, save, setOwned, onClose }) {
           {c.guide.src && <p className="hint" style={{ margin: 0 }}>Источник: <a href={c.guide.src} target="_blank" rel="noreferrer">{hostOf(c.guide.src)}</a></p>}
         </div>
       ) : <p className="hint">Подсказки пока нет — новый или редкий персонаж. Свою сборку можно записать в заметку ниже.</p>}
-      <a className="link-btn" href={guideLink(game, c)} target="_blank" rel="noreferrer"><i className="fa-solid fa-magnifying-glass" /> {game === 'endfield' && !c.custom ? 'Полный гайд на Prydwen' : 'Найти свежий гайд'}</a>
+      <a className="link-btn" href={guideLink(game, c)} target="_blank" rel="noreferrer"><i className="fa-solid fa-magnifying-glass" /> {['endfield', 'zzz'].includes(game) && !c.custom ? 'Полный гайд на Prydwen' : 'Найти свежий гайд'}</a>
 
       <div className="section-title">У меня</div>
       <div className="gc-cons-pick">
@@ -248,16 +257,16 @@ function CustomCharSheet({ game, initial, onClose, onSave }) {
   const G = GAMES[game];
   const [f, setF] = useState(() => ({ name: initial?.name || '', r: initial?.r || G.top, el: initial?.el || '', img: initial?.img || '', d: initial?.d || '' }));
   const upd = (p) => setF((x) => ({ ...x, ...p }));
-  const rarities = game === 'endfield' ? [6, 5, 4] : [5, 4];
+  const rarities = G.rarities;
   return (
     <Sheet title={initial ? 'Изменить персонажа' : 'Свой персонаж'} onClose={onClose}
       footer={<button className="btn btn-accent btn-block" disabled={!f.name.trim()} onClick={() => onSave(customChar(f))}>Сохранить</button>}>
       <p className="hint">Для новых персонажей, которых ещё нет в списке. Каталог обновляется вручную, так что свежие герои могут появиться с задержкой.</p>
       <div className="field"><label>Имя</label><input className="input" value={f.name} onChange={(e) => upd({ name: e.target.value })} /></div>
-      <div className="field"><label>Звёздность</label>
-        <Seg className="seg-sm" value={f.r} onChange={(r) => upd({ r })} options={rarities.map((r) => [r, `${r}★`])} />
+      <div className="field"><label>{G.ranks ? 'Ранг' : 'Звёздность'}</label>
+        <Seg className="seg-sm" value={f.r} onChange={(r) => upd({ r })} options={rarities.map((r) => [r, rarityLabel(game, r)])} />
       </div>
-      <div className="field"><label>Стихия</label>
+      <div className="field"><label>{game === 'arknights' ? 'Класс' : 'Стихия'}</label>
         <div className="chips">
           {Object.entries(ELEMENTS[game]).map(([k, [label, color]]) => (
             <button key={k} className={`chip pick ${f.el === k ? 'on' : ''}`} onClick={() => upd({ el: f.el === k ? '' : k })}>

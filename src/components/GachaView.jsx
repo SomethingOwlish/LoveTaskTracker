@@ -4,8 +4,9 @@ import { Avatar } from './Avatar';
 import { toast, toastError, reportError } from '../lib/toast';
 import {
   GAMES, GAME_KEYS, parseImportLink, classifyTops, avgPity, pityTone, manualTop, manualFiller, fmtTime, cmpPull, poolOf,
-  sessionRecords, sessionPreview,
+  sessionRecords, sessionPreview, rarityLabel,
 } from '../lib/gacha';
+import { ENKA_GAMES } from '../lib/enka';
 import { applyDrops } from '../lib/gachaCatalog';
 import { CharsSection, useCatalog, NameInput } from './GachaChars';
 import { EnkaSheet, BuildCardSheet } from './GachaEnka';
@@ -16,7 +17,7 @@ import {
 } from '../lib/gachaDb';
 
 const SECTIONS = [['chars', 'Герои'], ['pulls', 'Крутки'], ['plan', 'Развитие'], ['teams', 'Отряды']];
-const CONS_ONE = { genshin: 'созвездие', hsr: 'эйдолон', endfield: 'потенциал' };
+const CONS_ONE = { genshin: 'созвездие', hsr: 'эйдолон', zzz: 'майндскейп', endfield: 'потенциал', arknights: 'потенциал' };
 const RES = { won: ['выиграли 50/50', 'good'], lost: ['проиграли', 'bad'], guar: ['гарант', 'ok'] };
 
 // Ссылку храним только на этом устройстве: она даёт доступ к истории круток.
@@ -41,7 +42,7 @@ export function GachaView({ me, users }) {
 
   return (
     <div>
-      <Seg className="mb" value={game} onChange={setGame}
+      <Seg className="mb gc-games" value={game} onChange={setGame}
         options={GAME_KEYS.map((k) => [k, <><i className={GAMES[k].icon} /> {GAMES[k].short}</>])} />
       <div className="row mb" style={{ alignItems: 'center' }}>
         <Seg className="seg-sm" value={section} onChange={setSection} options={SECTIONS} />
@@ -128,7 +129,7 @@ function PullsSection({ uid, game, mine, roster, save }) {
           ) : (
             <div className="chips">
               {G.query.length > 0 && saved && <button className="btn btn-sm btn-accent" onClick={() => runImport(saved.params)}><i className="fa-solid fa-rotate" /> Обновить</button>}
-              <button className={`btn btn-sm ${saved ? '' : 'btn-accent'}`} onClick={() => setSheet('import')}><i className="fa-solid fa-link" /> {game === 'endfield' ? (saved ? 'Новый токен' : 'Импорт по токену') : (saved ? 'Новая ссылка' : 'Импорт по ссылке')}</button>
+              {G.query.length > 0 && <button className={`btn btn-sm ${saved ? '' : 'btn-accent'}`} onClick={() => setSheet('import')}><i className="fa-solid fa-link" /> {game === 'endfield' ? (saved ? 'Новый токен' : 'Импорт по токену') : (saved ? 'Новая ссылка' : 'Импорт по ссылке')}</button>}
               <button className="btn btn-sm" onClick={() => setSheet('manual')} title="Топ-дроп на крутке №N или пачка круток без него"><i className="fa-solid fa-pen" /> Точная запись</button>
               <button className="btn btn-sm btn-ghost" onClick={() => setSheet('std')} title="Стандартные персонажи для 50/50"><i className="fa-solid fa-sliders" /></button>
             </div>
@@ -142,14 +143,14 @@ function PullsSection({ uid, game, mine, roster, save }) {
         </div>
       )}
 
-      {game === 'endfield' && !stdOf('char').length && pools.includes('char') && (
-        <p className="hint"><i className="fa-solid fa-circle-info" /> Чтобы считать 50/50, впиши стандартных 6★ (кнопка <i className="fa-solid fa-sliders" />): без списка все 6★ считаются выигрышем.</p>
+      {!stdOf('char').length && pools.includes('char') && (
+        <p className="hint"><i className="fa-solid fa-circle-info" /> Чтобы считать 50/50, впиши {game === 'arknights' ? 'тех, кто не из рейт-апа' : 'стандартных'} {rarityLabel(game, G.top)} (кнопка <i className="fa-solid fa-sliders" />): без списка все {rarityLabel(game, G.top)} считаются выигрышем.</p>
       )}
 
       {!pools.length && (
         <div className="empty">
           <p>Пока пусто.</p>
-          {mine ? <p>Загрузи историю по ссылке из игры или вноси крутки вручную.</p> : <p>Здесь ещё ничего не загружали.</p>}
+          {mine ? <p>{G.query.length ? 'Загрузи историю по ссылке из игры или вноси крутки вручную.' : 'Вноси крутки вручную — кнопка «Записать крутки».'}</p> : <p>Здесь ещё ничего не загружали.</p>}
           <SourceNote game={game} />
         </div>
       )}
@@ -166,9 +167,9 @@ function PullsSection({ uid, game, mine, roster, save }) {
               <h3>{P.label}</h3>
               <span className="hint">{s.total} {G.roll === 'молитва' ? 'молитв' : 'круток'}</span>
             </div>
-            <PityBar pity={s.pity} pool={P} top={G.top} />
+            <PityBar pity={s.pity} pool={P} top={rarityLabel(game, G.top)} />
             <div className="gc-facts">
-              <span>{G.top - 1}★ через: <b>{Math.max(1, 10 - s.pity4)}</b></span>
+              {!G.noMidPity && <span>{rarityLabel(game, G.top - 1)} через: <b>{Math.max(1, 10 - s.pity4)}</b></span>}
               {avg != null && <span>Средний pity: <b>{avg.toFixed(1)}</b></span>}
               {fifty && fifty.rate != null && <span>50/50: <b>{fifty.won} из {fifty.won + fifty.lost}</b> ({Math.round(fifty.rate * 100)}%)</span>}
               {fifty && P.guarantee && <span className={fifty.guaranteed ? 'gc-guar' : ''}>{fifty.guaranteed ? 'Следующий — гарант' : 'Следующий — 50/50'}</span>}
@@ -222,7 +223,7 @@ function PityBar({ pity, pool, top }) {
         <span className={pityTone(pity, pool)} style={{ width: `${pct}%` }} />
         {pool.soft < pool.hard && <i style={{ left: `${soft}%` }} title="Мягкий гарант" />}
       </div>
-      <div className="gc-bar-label"><b>{pity}</b> / {pool.hard} до {top}★{pool.soft < pool.hard && pity >= pool.soft ? ' · шанс уже растёт' : ''}</div>
+      <div className="gc-bar-label"><b>{pity}</b> / {pool.hard} до {top}{pool.soft < pool.hard && pity >= pool.soft ? ' · шанс уже растёт' : ''}</div>
     </div>
   );
 }
@@ -232,6 +233,8 @@ function SourceNote({ game, compact }) {
   const text = {
     genshin: 'Автоматически: все баннеры молитв (персонажи, оружие, хроники, стандарт, новичок) — по ссылке из кэша игры. API отдаёт примерно последний год, поэтому импортируй хотя бы раз в полгода — старое сохранится здесь. План развития и статы — вручную: открытого API у HoYoLAB нет.',
     hsr: 'Автоматически: прыжки на персонажей, конусы, стандарт, новичка и коллаб-прыжки — по ссылке из кэша игры. Хранит API примерно полгода–год, всё загруженное копится здесь. План развития и статы — вручную.',
+    zzz: 'Автоматически: эксклюзивный канал, амплификаторы, стандарт, банбу и повторные каналы — по ссылке из кэша игры. API хранит примерно полгода, всё загруженное копится здесь. Билды — из Enka («Развитие» → «Подтянуть билды»).',
+    arknights: 'Открытого API истории у глобальной версии нет — крутки вносятся вручную («Записать крутки» или «Указать pity из игры»). 6★: после 50 круток без него шанс растёт на 2% за крутку, к 99-й гарантирован. На лимитированном 300 круток — разовый обмен на лимитку. Билдов на Enka для Arknights нет — развитие вручную.',
     endfield: 'Неофициально и экспериментально: поиск персонажей (особый, базовый, новичок) по токену с сайта SKPORT. Этот API никто не документировал, он может сломаться. Арсенал (оружие) автоматически не загружается — только вручную. План развития и статы — вручную.',
   }[game];
   return <p className={`hint ${compact ? '' : 'gc-note'}`}><i className="fa-solid fa-circle-info" /> {text}</p>;
@@ -287,13 +290,16 @@ function HowTo({ game }) {
       </div>
     );
   }
-  const site = game === 'genshin'
-    ? ['https://paimon.moe/wish/import', 'paimon.moe']
-    : ['https://starrailstation.com/en/warp#import', 'starrailstation.com'];
+  const site = {
+    genshin: ['https://paimon.moe/wish/import', 'paimon.moe'],
+    hsr: ['https://starrailstation.com/en/warp#import', 'starrailstation.com'],
+    zzz: ['https://zzz.rng.moe/en/tracker/import', 'zzz.rng.moe'],
+  }[game];
+  const where = { genshin: 'Молитвы → История', hsr: 'Прыжки → Записи', zzz: 'Поиск сигнала → Подробности → История' }[game];
   return (
     <div className="gc-howto">
       <ol>
-        <li>На ПК запусти игру и открой {game === 'genshin' ? 'Молитвы → История' : 'Прыжки → Записи'}.</li>
+        <li>На ПК запусти игру и открой {where}.</li>
         <li>Возьми ссылку из кэша игры: скрипт для PowerShell и подробная инструкция — на <a href={site[0]} target="_blank" rel="noreferrer">{site[1]}</a>. Скрипт копирует ссылку в буфер.</li>
         <li>Вставь её сюда. Ссылка живёт около суток: потом снова открой историю в игре и возьми новую.</li>
       </ol>
@@ -332,9 +338,9 @@ function ManualSheet({ uid, game, sum, catalog, onClose }) {
             <button key={k} className={`chip pick ${pool === k ? 'on' : ''}`} onClick={() => setPool(k)}>{p.label}</button>
           ))}
         </div>
-        <p className="hint">Сейчас учтено круток без {G.top}★: {current}</p>
+        <p className="hint">Сейчас учтено круток без {rarityLabel(game, G.top)}: {current}</p>
       </div>
-      <Seg className="mb" value={mode} onChange={setMode} options={[['top', `Выпал ${G.top}★`], ['filler', `Крутки без ${G.top}★`]]} />
+      <Seg className="mb" value={mode} onChange={setMode} options={[['top', `Выпал ${rarityLabel(game, G.top)}`], ['filler', `Крутки без ${rarityLabel(game, G.top)}`]]} />
       {mode === 'top' ? (
         <>
           <div className="field"><label>Кто / что выпало</label>
@@ -372,10 +378,11 @@ function StdSheet({ uid, game, sum, onClose }) {
   return (
     <Sheet title="Стандартные для 50/50" onClose={onClose}
       footer={<><button className="btn" onClick={reset}>По умолчанию</button><button className="btn btn-accent" onClick={save}>Сохранить</button></>}>
-      <p className="hint">Если на ивентовом баннере выпал кто-то из этого списка — это проигрыш 50/50{game === 'endfield' ? '' : ', и следующий топ-дроп будет гарантом'}. Имена — по-английски, как в истории. Добавили нового стандартного в игре — допиши сюда.</p>
+      <p className="hint">Если на ивентовом баннере выпал кто-то из этого списка — это проигрыш 50/50{G.pools.char?.guarantee ? ', и следующий топ-дроп будет гарантом' : ''}. Имена — {game === 'arknights' ? 'как в игре' : 'по-английски, как в истории (русские из каталога подхватятся сами)'}. Добавили нового стандартного в игре — допиши сюда.</p>
       {game === 'endfield' && <p className="hint bad">Для Endfield список по умолчанию пуст: проверь в игре состав «Базового поиска» и впиши 6★.</p>}
+      {game === 'arknights' && <p className="hint bad">В Arknights «проигрыш» зависит от баннера: впиши 6★, которых нет в рейт-апе текущего лимитированного. Или просто отмечай каждый 6★ вручную — тапом по нему.</p>}
       <div className="field"><label>Персонажи</label><textarea className="input" rows={6} value={char} onChange={(e) => setChar(e.target.value)} /></div>
-      {game !== 'endfield' && <div className="field"><label>{game === 'hsr' ? 'Световые конусы' : 'Оружие'}</label><textarea className="input" rows={6} value={weapon} onChange={(e) => setWeapon(e.target.value)} /></div>}
+      {Object.values(G.pools).some((p) => p.fifty === 'weapon') && <div className="field"><label>{G.weaponMany}</label><textarea className="input" rows={6} value={weapon} onChange={(e) => setWeapon(e.target.value)} /></div>}
     </Sheet>
   );
 }
@@ -454,7 +461,7 @@ function HistorySheet({ uid, game, pool, onClose }) {
   return (
     <Sheet title={`История: ${G.pools[pool].label}`} onClose={onClose}>
       <Seg className="mb seg-sm" value={onlyRare ? 'rare' : 'all'} onChange={(v) => setOnlyRare(v === 'rare')}
-        options={[['rare', `Только ${G.top - 1}★ и ${G.top}★`], ['all', 'Все']]} />
+        options={[['rare', `Только ${rarityLabel(game, G.top - 1)} и ${rarityLabel(game, G.top)}`], ['all', 'Все']]} />
       {pulls === null && <div className="empty"><i className="fa-solid fa-spinner fa-spin" /></div>}
       {pulls && !shown.length && <div className="empty">Пусто</div>}
       <div className="gc-log">
@@ -462,7 +469,7 @@ function HistorySheet({ uid, game, pool, onClose }) {
           <div key={p.i} className={`gc-log-row r${p.r >= G.top ? 'top' : p.r === G.top - 1 ? 'mid' : ''}`}>
             <span className="gc-date">{(p.t || '').slice(0, 16)}</span>
             <span className="gc-top-name">{p.n || `${p.c} круток`}{p.c > 1 && p.n ? ` (+${p.c - 1})` : ''}</span>
-            <span>{p.r}★</span>
+            <span>{rarityLabel(game, p.r)}</span>
           </div>
         ))}
       </div>
@@ -472,8 +479,6 @@ function HistorySheet({ uid, game, pool, onClose }) {
 }
 
 /* =================== Развитие и отряды =================== */
-
-const ENKA_GAMES = ['genshin', 'hsr', 'endfield'];
 
 function RosterSection({ uid, game, mine, section, roster, save: saveAll, me, users }) {
   const [edit, setEdit] = useState(null); // персонаж
@@ -516,7 +521,7 @@ function RosterSection({ uid, game, mine, section, roster, save: saveAll, me, us
             <button className="qa-send" onClick={addChar} disabled={!name.trim()} aria-label="Добавить"><i className="fa-solid fa-plus" /></button>
           </div>
         )}
-        {!roster.chars.length && <div className="empty">Добавь персонажей, которых качаешь: уровень, таланты, {GAMES[game].cons.toLowerCase()}, {GAMES[game].gear.toLowerCase()}, материалы и статы — всё вручную.</div>}
+        {!roster.chars.length && <div className="empty">Добавь персонажей, которых качаешь: уровень, таланты, {GAMES[game].cons.toLowerCase()}, {GAMES[game].gear.toLowerCase()}, материалы и статы{ENKA_GAMES.includes(game) ? ' — вручную или из Enka.' : ' — всё вручную.'}</div>}
         {roster.chars.map((c) => <CharCard key={c.id} game={game} c={c} onOpen={() => (c.enka ? setCard(c) : setEdit(c))} />)}
         {card && <BuildCardSheet c={card} owner={ownerName} onClose={() => setCard(null)} onEdit={() => { setEdit(card); setCard(null); }} />}
         {enka && <EnkaSheet me={me} users={users} game={game} roster={roster} save={saveAll} onClose={() => setEnka(false)} />}
@@ -612,7 +617,7 @@ function CharSheet({ game, char, mine, onClose, onSave, onDelete }) {
           <Seg className="seg-sm" value={c.cons || 0} onChange={(v) => upd({ cons: v })}
             options={Array.from({ length: G.consMax + 1 }, (_, i) => [i, `${G.cons[0]}${i}`])} />
         </div>
-        <div className="field"><label>{game === 'hsr' ? 'Световой конус' : 'Оружие'}</label><input className="input" value={c.weapon || ''} onChange={(e) => upd({ weapon: e.target.value })} /></div>
+        {G.weapon && <div className="field"><label>{G.weapon}</label><input className="input" value={c.weapon || ''} onChange={(e) => upd({ weapon: e.target.value })} /></div>}
 
         <div className="section-title">Статы: сейчас и цель из гайда</div>
         <p className="hint">Вписывай только то, что важно этому персонажу: пустая цель не учитывается.</p>
@@ -726,7 +731,7 @@ function SessionSheet({ uid, game, sum, roster, save, onClose }) {
   const weaponPool = /weapon/i.test(pool);
   const current = sum.pools?.[pool]?.pity || 0;
   const pickPool = (k) => { setPool(k); savePref(`gachaPool:${game}`, k); };
-  const wName = game === 'hsr' ? 'конус' : 'оружие';
+  const wName = G.weaponWord;
 
   const addDrop = (r) => setDrops((d) => [...d, { n: '', r, k: weaponPool ? 'w' : 'c', at: '' }]);
   const setDrop = (i, patch) => setDrops((d) => d.map((x, j) => (j === i ? { ...x, ...patch } : x)));
@@ -773,12 +778,12 @@ function SessionSheet({ uid, game, sum, roster, save, onClose }) {
         <div className="chips">
           {pools.map(([k, p]) => <button key={k} className={`chip pick ${pool === k ? 'on' : ''}`} onClick={() => pickPool(k)}>{p.label}</button>)}
         </div>
-        <p className="hint">Сейчас учтено: <b>{current}</b> / {P.hard} без {G.top}★</p>
+        <p className="hint">Сейчас учтено: <b>{current}</b> / {P.hard} без {rarityLabel(game, G.top)}</p>
       </div>
       <Seg className="mb seg-sm" value={mode} onChange={setMode} options={[['session', 'Открутила'], ['pity', 'Указать pity из игры']]} />
 
       {mode === 'pity' ? (
-        <div className="field"><label>Сколько круток без {G.top}★ сейчас в игре</label>
+        <div className="field"><label>Сколько круток без {rarityLabel(game, G.top)} сейчас в игре</label>
           <input className="input" inputMode="numeric" value={pityNow} onChange={(e) => setPityNow(e.target.value)} placeholder={String(current)} />
           <p className="hint">Добавлю недостающие крутки без топ-дропа, чтобы счётчик совпал с игрой.</p>
         </div>
@@ -790,25 +795,27 @@ function SessionSheet({ uid, game, sum, roster, save, onClose }) {
               <input className="input" style={{ width: 80 }} inputMode="numeric" value={count} onChange={(e) => setCount(e.target.value)} />
             </div>
           </div>
-          <div className="field"><label>Что выпало ({G.top - 1}★ и {G.top}★, остальное не важно)</label>
+          <div className="field"><label>Что выпало ({rarityLabel(game, G.top - 1)} и {rarityLabel(game, G.top)}, остальное не важно)</label>
             <Seg className="mb seg-sm" value={order} onChange={setOrder}
               options={[['first', '№1 — первая крутка'], ['last', '№1 — последняя']]} />
             {drops.map((d, i) => (
               <div key={i} className="gc-drop">
-                <span className={`gc-drop-r r${d.r >= G.top ? 'top' : 'mid'}`}>{d.r}★</span>
+                <span className={`gc-drop-r r${d.r >= G.top ? 'top' : 'mid'}`}>{rarityLabel(game, d.r)}</span>
                 {d.k === 'c'
                   ? <NameInput game={game} catalog={catalog} r={d.r} value={d.n} onChange={(v) => setDrop(i, { n: v })} placeholder="Кто" />
-                  : <input className="input" value={d.n} onChange={(e) => setDrop(i, { n: e.target.value })} placeholder={`Какое ${wName}`} />}
-                <button className={`btn btn-sm ${d.k === 'w' ? 'btn-accent' : ''}`} onClick={() => setDrop(i, { k: d.k === 'w' ? 'c' : 'w' })} title={d.k === 'w' ? wName : 'персонаж'}>
-                  <i className={d.k === 'w' ? 'fa-solid fa-khanda' : 'fa-solid fa-user'} />
-                </button>
+                  : <input className="input" value={d.n} onChange={(e) => setDrop(i, { n: e.target.value })} placeholder={G.weapon || ''} />}
+                {wName && (
+                  <button className={`btn btn-sm ${d.k === 'w' ? 'btn-accent' : ''}`} onClick={() => setDrop(i, { k: d.k === 'w' ? 'c' : 'w' })} title={d.k === 'w' ? wName : 'персонаж'}>
+                    <i className={d.k === 'w' ? 'fa-solid fa-khanda' : 'fa-solid fa-user'} />
+                  </button>
+                )}
                 <input className="input gc-drop-at" inputMode="numeric" value={d.at} onChange={(e) => setDrop(i, { at: e.target.value })} placeholder="№" title="На какой крутке этой сессии (необязательно)" />
                 <button className="icon-btn btn-ghost btn" onClick={() => setDrops(drops.filter((_, j) => j !== i))} aria-label="Убрать"><i className="fa-solid fa-xmark" /></button>
               </div>
             ))}
             <div className="chips">
-              <button className="btn btn-sm" onClick={() => addDrop(G.top)}><i className="fa-solid fa-plus" /> {G.top}★</button>
-              <button className="btn btn-sm" onClick={() => addDrop(G.top - 1)}><i className="fa-solid fa-plus" /> {G.top - 1}★</button>
+              <button className="btn btn-sm" onClick={() => addDrop(G.top)}><i className="fa-solid fa-plus" /> {rarityLabel(game, G.top)}</button>
+              <button className="btn btn-sm" onClick={() => addDrop(G.top - 1)}><i className="fa-solid fa-plus" /> {rarityLabel(game, G.top - 1)}</button>
             </div>
             <p className="hint">{order === 'first'
               ? 'Пиши по порядку, как выпадало: сверху — самое раннее. «№» — номер крутки, считая с первой.'
