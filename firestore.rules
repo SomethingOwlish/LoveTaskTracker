@@ -199,6 +199,13 @@ service cloud.firestore {
         && request.resource.data.chars is list && request.resource.data.teams is list;
       allow delete: if allowed() && id.matches(me() + '_.*');
     }
+    // Enka.Network: общие на двоих ники профилей и «чей аккаунт»
+    match /gachaEnka/{id} {
+      allow read: if allowed();
+      allow create, update: if allowed() && id == 'shared'
+        && request.resource.data.profiles is list && request.resource.data.profiles.size() <= 10
+        && request.resource.data.owners is map;
+    }
 
     // ---------- Вишлист ----------
     match /wishlist/{id} {

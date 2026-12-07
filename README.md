@@ -187,6 +187,16 @@ node scripts/gacha-catalog.mjs
 
 Скрипт берёт русские имена, звёздность, стихии, описания и картинки из открытой базы Project Amber (gi.yatta.moe / sr.yatta.moe) и перезаписывает `src/gacha/genshin.json` и `src/gacha/hsr.json`. Для Endfield такой базы нет — новых героев дописывай в `src/gacha/endfield.json` (или прямо в приложении кнопкой «+»). Советы по отрядам: `src/gacha/guides.json` — собранные с сайтов гайдов (с полем `src` — источник), `src/gacha/guides.js` — ручные правки поверх, по английскому имени.
 
+### Билды из Enka.Network
+
+«Развитие» → «Подтянуть билды из Enka» (Genshin и Endfield). Ник профиля Enka и «чей аккаунт» хранятся в общем документе `gachaEnka/shared`; загружает билды каждый в своё «Развитие». Запросы к Enka идут через воркер (`/api/enka`, `worker/enka.js`). Аккаунт на Enka должен быть подтверждён и открыт.
+
+Названия оружия, сетов и снаряжения — в `src/gacha/enka.json`. После патча с новым оружием или сетами:
+
+```bash
+node scripts/enka-data.mjs
+```
+
 ---
 
 ## Важно после обновления

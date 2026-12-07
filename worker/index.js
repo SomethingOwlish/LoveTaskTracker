@@ -14,6 +14,7 @@
 import { handleMedia } from './media.js';
 import { handleGacha } from './gacha.js';
 import { handleSteps } from './steps.js';
+import { handleEnka } from './enka.js';
 
 const FIREBASE_HOST = 'tasktrackergando.firebaseapp.com';
 
@@ -27,6 +28,11 @@ export default {
     }
     if (url.pathname === '/api/gacha') {
       try { return await handleGacha(request); } catch (e) {
+        return new Response(JSON.stringify({ error: String(e.message || e) }), { status: 502, headers: { 'content-type': 'application/json' } });
+      }
+    }
+    if (url.pathname === '/api/enka') {
+      try { return await handleEnka(request); } catch (e) {
         return new Response(JSON.stringify({ error: String(e.message || e) }), { status: 502, headers: { 'content-type': 'application/json' } });
       }
     }

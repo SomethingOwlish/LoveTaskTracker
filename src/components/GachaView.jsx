@@ -8,6 +8,7 @@ import {
 } from '../lib/gacha';
 import { applyDrops } from '../lib/gachaCatalog';
 import { CharsSection, useCatalog, NameInput } from './GachaChars';
+import { EnkaSheet, BuildCardSheet } from './GachaEnka';
 import { STATS, GEAR_LEVELS, emptyChar, charReadiness, teamReport, matsLeft, grade } from '../lib/gachaPlan';
 import {
   subscribeGachaSummary, importGacha, ExpiredLinkError, setGachaOverride, saveGachaMeta, addManualPull, removePull,
@@ -54,20 +55,20 @@ export function GachaView({ me, users }) {
       </div>
       {!mine && <p className="hint"><i className="fa-regular fa-eye" /> Смотришь данные: {users.find((u) => u.uid === whoUid)?.name}. Менять может только хозяин.</p>}
 
-      <GameBody key={whoUid + game} uid={whoUid} game={game} mine={mine} section={section} />
+      <GameBody key={whoUid + game} uid={whoUid} game={game} mine={mine} section={section} me={me} users={users} />
     </div>
   );
 }
 
 // Ростер (кто есть, план, отряды) нужен почти всем разделам — подписываемся один раз.
-function GameBody({ uid, game, mine, section }) {
+function GameBody({ uid, game, mine, section, me, users }) {
   const [roster, setRoster] = useState(null);
   useEffect(() => subscribeRoster(uid, game, setRoster), [uid, game]);
   if (!roster) return <div className="empty"><i className="fa-solid fa-spinner fa-spin" /></div>;
   const save = (patch) => saveRoster(uid, game, { ...roster, ...patch });
   if (section === 'chars') return <CharsSection uid={uid} game={game} mine={mine} roster={roster} save={save} />;
   if (section === 'pulls') return <PullsSection uid={uid} game={game} mine={mine} roster={roster} save={save} />;
-  return <RosterSection uid={uid} game={game} mine={mine} section={section} roster={roster} save={save} />;
+  return <RosterSection uid={uid} game={game} mine={mine} section={section} roster={roster} save={save} me={me} users={users} />;
 }
 
 /* =================== Крутки =================== */
@@ -472,8 +473,13 @@ function HistorySheet({ uid, game, pool, onClose }) {
 
 /* =================== Развитие и отряды =================== */
 
-function RosterSection({ game, mine, section, roster, save: saveAll }) {
+const ENKA_GAMES = ['genshin', 'endfield'];
+
+function RosterSection({ uid, game, mine, section, roster, save: saveAll, me, users }) {
   const [edit, setEdit] = useState(null); // персонаж
+  const [card, setCard] = useState(null); // персонаж с билдом из Enka
+  const [enka, setEnka] = useState(false);
+  const ownerName = users.find((u) => u.uid === uid)?.name || '';
   const [team, setTeam] = useState(null);
   const [name, setName] = useState('');
   const save = (next) => saveAll(next).catch(reportError);
@@ -497,6 +503,11 @@ function RosterSection({ game, mine, section, roster, save: saveAll }) {
   if (section === 'plan') {
     return (
       <div>
+        {mine && ENKA_GAMES.includes(game) && (
+          <button className="btn btn-block mb" onClick={() => setEnka(true)}>
+            <i className="fa-solid fa-cloud-arrow-down" /> Подтянуть билды из Enka
+          </button>
+        )}
         {mine && (
           <div className="quick-add">
             <span className="qa-who static"><i className="fa-solid fa-user-plus" /></span>
@@ -506,7 +517,9 @@ function RosterSection({ game, mine, section, roster, save: saveAll }) {
           </div>
         )}
         {!roster.chars.length && <div className="empty">Добавь персонажей, которых качаешь: уровень, таланты, {GAMES[game].cons.toLowerCase()}, {GAMES[game].gear.toLowerCase()}, материалы и статы — всё вручную.</div>}
-        {roster.chars.map((c) => <CharCard key={c.id} game={game} c={c} onOpen={() => setEdit(c)} />)}
+        {roster.chars.map((c) => <CharCard key={c.id} game={game} c={c} onOpen={() => (c.enka ? setCard(c) : setEdit(c))} />)}
+        {card && <BuildCardSheet c={card} owner={ownerName} onClose={() => setCard(null)} onEdit={() => { setEdit(card); setCard(null); }} />}
+        {enka && <EnkaSheet me={me} users={users} game={game} roster={roster} save={saveAll} onClose={() => setEnka(false)} />}
         {edit && <CharSheet game={game} char={edit} mine={mine} onClose={() => setEdit(null)} onSave={(c) => { putChar(c); setEdit(null); }}
           onDelete={() => { delChar(edit.id); setEdit(null); }} />}
       </div>
@@ -545,9 +558,10 @@ function CharCard({ game, c, onOpen }) {
   const left = matsLeft(c);
   const gaps = r.gaps.filter((g) => !g.key.startsWith('mat:')); // материалы — отдельной строкой
   return (
-    <div className="card gc-char" onClick={onOpen}>
+    <div className={`card gc-char ${c.enka ? 'has-enka' : ''}`} onClick={onOpen}>
+      {c.enka?.icon && <img className="gc-char-img" src={c.enka.icon} alt="" loading="lazy" />}
       <div className="gc-pool-head">
-        <h3>{c.name}</h3>
+        <h3>{c.name}{c.enka && <i className="fa-solid fa-id-card gc-enka-mark" title="Билд из Enka" />}</h3>
         <span className="hint">ур. {c.level || 1}/{c.levelTarget || G.levelMax} · {G.cons[0]}{c.cons || 0}</span>
       </div>
       <div className="hint">Таланты: {(c.talents || []).join('/')}{c.weapon ? ` · ${c.weapon}` : ''} · {G.gear}: {GEAR_LEVELS[c.gear || 0]}</div>
@@ -575,6 +589,7 @@ function CharSheet({ game, char, mine, onClose, onSave, onDelete }) {
         <button className="btn btn-accent" onClick={() => onSave(c)}>Сохранить</button></> : null}>
       <fieldset disabled={ro} className="gc-fieldset">
         <Readiness score={r.score} />
+        {c.enka && <p className="hint"><i className="fa-solid fa-id-card" /> «Сейчас» подтянуто из Enka {new Date(c.enka.at).toLocaleDateString('ru-RU')}. Следующий импорт обновит уровень, таланты, оружие и статы — цели, материалы и заметки останутся.</p>}
         <div className="field"><label>Имя</label><input className="input" value={c.name} onChange={(e) => upd({ name: e.target.value })} /></div>
         <div className="gc-grid3">
           <span /><span className="hint">сейчас</span><span className="hint">цель</span>
