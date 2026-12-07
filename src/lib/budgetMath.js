@@ -258,3 +258,22 @@ export function planProgress(planned, actual, base = DEFAULT_BASE, fx = null) {
     });
   return res;
 }
+
+/* ---------- Бюджет месяца: доход − план = остаток ----------
+   txs — операции периода (проведённые и запланированные).
+   Доход — пришедший и ожидаемый, за вычетом удержанного налога/комиссии.
+   План — все пункты плана месяца: ещё запланированные и уже проведённые из
+   плана (по сумме плана, planAmount, если провели только остаток), вместе
+   с комиссией. «Отложить» (перевод по плану) — тоже часть плана.
+   Всё — в основной валюте. */
+export function monthPlan(txs, base = DEFAULT_BASE, fx = null) {
+  let income = 0; let plan = 0;
+  txs.forEach((t) => {
+    const fee = num(t.fee);
+    if (t.type === 'income') income += toBase(num(t.amount) - fee, t, base, fx);
+    else if ((t.type === 'expense' || t.type === 'transfer') && (t.planned || fromPlan(t))) {
+      plan += toBase(num(t.planAmount ?? t.amount) + fee, t, base, fx);
+    }
+  });
+  return { income: r2(income), plan: r2(plan), left: r2(income - plan) };
+}

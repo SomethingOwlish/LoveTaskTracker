@@ -15,7 +15,7 @@ import {
 import { limitInBase } from '../lib/budgetPlan';
 import { subscribeRates } from '../lib/fx';
 import { CURRENCIES, CURRENCY_CODES, DEFAULT_BASE, fmtCur, curOf, convert, fxRate, normCode } from '../lib/currency';
-import { convertInput, inputOf } from '../lib/budgetMath';
+import { convertInput, inputOf, monthPlan } from '../lib/budgetMath';
 import { RecurringList, LimitsSheet, MonthsChart, ImportPlanSheet } from './BudgetExtras';
 import { USERS } from '../config';
 import { Wishlist } from './Wishlist';
@@ -311,8 +311,9 @@ function Overview({ ctx, newReceipts }) {
   const { activeWallets, balances, fx } = ctx;
   const total = activeWallets.reduce((s, w) => s + convert(balances[w.id] || 0, curOf(w, BASE), BASE, fx), 0);
   const multiCur = new Set(activeWallets.map((w) => curOf(w, BASE))).size > 1;
-  const { inP: monthTx, plannedList, prog, planExp, planInc } = usePlanState(ctx);
+  const { inP: monthTx, plannedList, prog, planExp } = usePlanState(ctx);
   const { income, expense } = totals(monthTx, BASE, fx);
+  const mp = monthPlan(monthTx, BASE, fx);
   // план по категориям — чтобы показать «потрачено из запланированного»
   const planByCat = {};
   plannedList.forEach((t) => { if (prog[t.id]) planByCat[t.category] = (planByCat[t.category] || 0) + prog[t.id].plan; });
@@ -336,12 +337,18 @@ function Overview({ ctx, newReceipts }) {
       <div className="card budget-hero">
         <div className="l">Всего во всех кошельках{multiCur ? ' (по курсу)' : ''}</div>
         <div className="n">{multiCur ? '≈ ' : ''}{fmtB(total)}</div>
-        {(planExp > 0 || planInc > 0) && (
-          <div className="hint" style={{ margin: '4px 0 0' }}>
-            После плана на этот месяц: <b>{fmtB(total + planInc - planExp)}</b>
-          </div>
-        )}
       </div>
+
+      {mp.plan > 0 && (
+        <div className="card month-plan">
+          <div className="mp-row"><span>Доход за месяц</span><Money value={mp.income} type="income" /></div>
+          <div className="mp-row"><span>План расходов</span><Money value={mp.plan} type="expense" /></div>
+          <div className="mp-row mp-total"><span>Остаётся</span><b className={mp.left < 0 ? 'bad' : ''}>{fmtB(mp.left)}</b></div>
+          {mp.income > 0 && mp.plan > 0 && (
+            <div className="hint" style={{ margin: '6px 0 0' }}>Доход — пришедший и ожидаемый. В плане — и уже оплаченное по нему, и ещё предстоящее.</div>
+          )}
+        </div>
+      )}
 
       <div className="wallet-grid">
         {activeWallets.map((w) => {
