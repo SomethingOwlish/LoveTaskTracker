@@ -7,6 +7,7 @@ import { elementOf } from '../lib/gachaCatalog';
 import { useCatalog } from './GachaChars';
 import { gameOfHoyo, listBuilds, parseBuild, mergeBuilds, loadEnkaDict, profileUrl } from '../lib/enka';
 import { subscribeEnkaLinks, saveEnkaLinks, fetchEnkaHoyos, fetchEnkaBuilds, fetchImageBlob } from '../lib/gachaDb';
+import { ENKA_OWNERS } from '../config';
 
 const ownerKey = (user, hash) => `${user}:${hash}`;
 const SKIP = 'skip';
@@ -17,7 +18,9 @@ export function EnkaSheet({ me, users, game, roster, save, onClose }) {
   const G = GAMES[game];
   const [links, setLinks] = useState(null);
   useEffect(() => subscribeEnkaLinks(setLinks), []);
-  const [profile, setProfileState] = useState(() => loadPref('enkaProfile', ''));
+  // свой ник из config.js — открываем сразу его
+  const myNick = Object.keys(ENKA_OWNERS).find((n) => ENKA_OWNERS[n] === me.uid) || '';
+  const [profile, setProfileState] = useState(() => loadPref('enkaProfile', myNick));
   const setProfile = (p) => { setProfileState(p); savePref('enkaProfile', p); };
   const [nick, setNick] = useState('');
   const [hoyos, setHoyos] = useState(null); // null — грузим, [] — пусто
@@ -25,9 +28,15 @@ export function EnkaSheet({ me, users, game, roster, save, onClose }) {
   const [loaded, setLoaded] = useState(null); // { hash, name, list: [{ avatarId, options }] }
   const [busy, setBusy] = useState(false);
 
-  const profiles = links?.profiles || [];
+  // профили из config.js всегда в списке и не удаляются
+  const fixed = Object.keys(ENKA_OWNERS);
+  const saved = links?.profiles || [];
+  const profiles = [...fixed, ...saved.filter((p) => !fixed.includes(p))];
   const owners = links?.owners || {};
   const current = profiles.includes(profile) ? profile : profiles[0] || '';
+  // чей аккаунт: явная отметка, иначе — хозяин профиля из config.js
+  const ownerOf = (hash) => owners[ownerKey(current, hash)] || ENKA_OWNERS[current] || '';
+  const nameOf = (uid) => users.find((u) => u.uid === uid)?.name || '';
 
   useEffect(() => {
     if (!current) { setHoyos([]); return undefined; }
@@ -42,18 +51,18 @@ export function EnkaSheet({ me, users, game, roster, save, onClose }) {
     if (!/^[\w.-]{1,40}$/.test(n)) { toastError('Ник Enka — латиница, цифры, точка, дефис'); return; }
     try {
       await fetchEnkaHoyos(n); // проверим, что профиль есть
-      await saveEnkaLinks({ profiles: [...profiles.filter((p) => p !== n), n], owners });
+      await saveEnkaLinks({ profiles: [...saved.filter((p) => p !== n), n], owners });
       setProfile(n); setNick('');
     } catch (e) { toastError(e.message); }
   };
   const removeProfile = (p) => {
     if (!confirm(`Убрать профиль ${p} из списка? Уже загруженные билды останутся.`)) return;
     const rest = Object.fromEntries(Object.entries(owners).filter(([k]) => !k.startsWith(p + ':')));
-    saveEnkaLinks({ profiles: profiles.filter((x) => x !== p), owners: rest }).catch(reportError);
+    saveEnkaLinks({ profiles: saved.filter((x) => x !== p), owners: rest }).catch(reportError);
   };
-  const setOwner = (hash, v) => saveEnkaLinks({ profiles, owners: { ...owners, [ownerKey(current, hash)]: v } }).catch(reportError);
+  const setOwner = (hash, v) => saveEnkaLinks({ profiles: saved, owners: { ...owners, [ownerKey(current, hash)]: v } }).catch(reportError);
 
-  const mineHere = (hoyos || []).filter((h) => gameOfHoyo(h.type) === game && owners[ownerKey(current, h.hash)] === me.uid);
+  const mineHere = (hoyos || []).filter((h) => gameOfHoyo(h.type) === game && ownerOf(h.hash) === me.uid);
 
   const load = async (h) => {
     setBusy(true);
@@ -78,8 +87,10 @@ export function EnkaSheet({ me, users, game, roster, save, onClose }) {
             <div className="chips mb">
               {profiles.map((p) => (
                 <span key={p} className={`chip pick ${p === current ? 'on' : ''}`} onClick={() => setProfile(p)} role="button" tabIndex={0}>
-                  {p}
-                  <button className="ek-x" onClick={(e) => { e.stopPropagation(); removeProfile(p); }} aria-label={`Убрать ${p}`}>×</button>
+                  {p}{ENKA_OWNERS[p] ? ` · ${nameOf(ENKA_OWNERS[p])}` : ''}
+                  {ENKA_OWNERS[p]
+                    ? <i className="fa-solid fa-link ek-x lock" title="Привязан в настройках приложения" />
+                    : <button className="ek-x" onClick={(e) => { e.stopPropagation(); removeProfile(p); }} aria-label={`Убрать ${p}`}>×</button>}
                 </span>
               ))}
             </div>
@@ -99,7 +110,7 @@ export function EnkaSheet({ me, users, game, roster, save, onClose }) {
               <div className="ek-accs">
                 {(hoyos || []).map((h) => {
                   const g = gameOfHoyo(h.type);
-                  const v = owners[ownerKey(current, h.hash)] || '';
+                  const v = ownerOf(h.hash);
                   return (
                     <div key={h.hash} className={`ek-acc ${g ? '' : 'off'}`}>
                       <div className="ek-acc-head">
@@ -207,13 +218,15 @@ function BuildPicker({ game, roster, save, loaded, onBack, onClose }) {
 
 /* =================== Карточка билда =================== */
 
+// Пробуждение оружия: R1 (Genshin), S1 (HSR), Ф1 (ZZZ, «фаза»), П1 (Endfield)
+const REFINE = { genshin: 'R', hsr: 'S', zzz: 'Ф', endfield: 'П' };
 const fmtDate = (ms) => (ms ? new Date(ms).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
 // src: url → url для отрисовки (при сохранении картинкой — data:URL)
 export function BuildCard({ name, e, owner, src = (u) => u, cardRef }) {
   const G = GAMES[e.game];
   const [, color] = elementOf(e.game, e.el) || ['', '#9a8f84'];
-  const stars = '★'.repeat(Math.max(0, Math.min(6, e.r || 0)));
+  const stars = G.ranks?.[e.r] ? `Ранг ${G.ranks[e.r]}` : '★'.repeat(Math.max(0, Math.min(6, e.r || 0)));
   const consLabel = `${G.cons[0]}${e.cons || 0}`;
   return (
     <div className={`ek-card ek-${e.game}`} ref={cardRef} style={{ '--el': color }}>
@@ -237,7 +250,7 @@ export function BuildCard({ name, e, owner, src = (u) => u, cardRef }) {
             <div>
               <div className="ek-wname">{e.weapon.n}</div>
               <div className="ek-wsub">
-                ур. {e.weapon.lv}{e.game === 'genshin' ? ` · R${e.weapon.ref}` : e.game === 'hsr' ? ` · S${e.weapon.ref}` : e.weapon.ref ? ` · П${e.weapon.ref}` : ''}
+                ур. {e.weapon.lv}{e.weapon.ref ? ` · ${REFINE[e.game] || 'П'}${e.weapon.ref}` : ''}
                 {(e.weapon.stats || []).map((s) => <span key={s.l}> · {s.l} {s.v}</span>)}
               </div>
             </div>

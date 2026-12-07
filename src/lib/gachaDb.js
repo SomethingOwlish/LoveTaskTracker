@@ -133,8 +133,9 @@ export async function importGacha(uid, game, params, onProgress = () => {}) {
         if (j.error === 'unauthorized') throw new Error('Нужно заново войти в приложение');
         if ((j.retcode === -110 || j.error.startsWith?.('upstream_')) && tries < 5) { tries += 1; await sleep(1500 * tries); continue; }
         const err = j.error === 'upstream' ? upstreamError(game, j) : new Error(j.error);
-        // коллаб-прыжки HSR есть не у всех версий API — их пропускаем, а не валим импорт
-        if (err instanceof ExpiredLinkError || !['21', '22'].includes(type)) throw err;
+        // коллаб-прыжки HSR и повторные каналы ZZZ есть не у всех версий API —
+        // их пропускаем, а не валим импорт
+        if (err instanceof ExpiredLinkError || !g.pools[pool]?.optional) throw err;
         skipped.push(g.pools[pool].label);
         break;
       }
@@ -143,7 +144,7 @@ export async function importGacha(uid, game, params, onProgress = () => {}) {
       if (!list.length) break;
       let stop = false;
       for (const x of list) {
-        const rec = game === 'endfield' ? fromEndfield(x, type) : fromHoyo(x);
+        const rec = game === 'endfield' ? fromEndfield(x, type) : fromHoyo(x, game, type);
         if (known.has(rec.i)) { stop = true; break; }
         known.add(rec.i);
         incoming.push(rec);

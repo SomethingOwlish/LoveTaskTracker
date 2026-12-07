@@ -5,9 +5,13 @@
 //  • Genshin Impact и Honkai: Star Rail — история круток по authkey-ссылке из кэша
 //    игры (как paimon.moe / starrailstation). Ссылка живёт ~24 часа, API отдаёт
 //    историю примерно за последние 6–12 месяцев, поэтому всё загруженное копим у себя.
+//  • Zenless Zone Zero — так же, по authkey-ссылке (как zzz.rng.moe): эксклюзивный,
+//    амплификаторы, стандарт, банбу и повторные каналы.
 //  • Arknights: Endfield — неофициально: токен с сайта SKPORT (книга записей),
 //    API ef-webview.gryphline.com, только поиск персонажей. Оружие — вручную.
-// Всё остальное (план развития, статы, отряды) вводится руками.
+//  • Arknights (старый) — открытого API истории у глобальной версии нет: крутки
+//    только вручную.
+// Всё остальное (план развития, статы, отряды) вводится руками или из Enka.
 
 /* ---------------- Игры и баннеры ---------------- */
 
@@ -16,7 +20,8 @@
 export const GAMES = {
   genshin: {
     name: 'Genshin Impact', short: 'Genshin', top: 5, icon: 'fa-solid fa-wind',
-    roll: 'молитва', cons: 'Созвездия', consMax: 6, gear: 'Артефакты',
+    roll: 'молитва', cons: 'Созвездия', consMax: 6, gear: 'Артефакты', rarities: [5, 4],
+    weapon: 'Оружие', weaponMany: 'Оружие', weaponWord: 'оружие',
     talents: ['Обычная атака', 'Навык', 'Взрыв стихии'], talentMax: 10, levelMax: 90,
     pools: {
       char: { label: 'Персонажи', types: ['301', '400'], hard: 90, soft: 74, fifty: 'char', guarantee: true },
@@ -35,13 +40,15 @@ export const GAMES = {
   },
   hsr: {
     name: 'Honkai: Star Rail', short: 'HSR', top: 5, icon: 'fa-solid fa-train',
-    roll: 'прыжок', cons: 'Эйдолоны', consMax: 6, gear: 'Реликвии',
+    roll: 'прыжок', cons: 'Эйдолоны', consMax: 6, gear: 'Реликвии', rarities: [5, 4],
+    weapon: 'Световой конус', weaponMany: 'Световые конусы', weaponWord: 'конус',
     talents: ['Базовая атака', 'Навык', 'Суперспособность', 'Талант'], talentMax: 10, levelMax: 80,
     pools: {
       char: { label: 'Персонажи', types: ['11'], hard: 90, soft: 74, fifty: 'char', guarantee: true },
       weapon: { label: 'Конусы', types: ['12'], hard: 80, soft: 66, fifty: 'weapon', guarantee: true },
-      collabChar: { label: 'Коллаб: персонажи', types: ['21'], hard: 90, soft: 74, fifty: 'char', guarantee: true },
-      collabWeapon: { label: 'Коллаб: конусы', types: ['22'], hard: 80, soft: 66, fifty: 'weapon', guarantee: true },
+      // коллаб-прыжки есть не у всех версий API — если не ответил, пропускаем (optional)
+      collabChar: { label: 'Коллаб: персонажи', types: ['21'], hard: 90, soft: 74, fifty: 'char', guarantee: true, optional: true },
+      collabWeapon: { label: 'Коллаб: конусы', types: ['22'], hard: 80, soft: 66, fifty: 'weapon', guarantee: true, optional: true },
       standard: { label: 'Стандарт', types: ['1'], hard: 90, soft: 74 },
       beginner: { label: 'Новичок', types: ['2'], hard: 50, soft: 50 },
     },
@@ -52,9 +59,35 @@ export const GAMES = {
         'But the Battle Isn\'t Over', 'Time Waits for No One', 'Sleep Like the Dead', 'Moment of Victory'],
     },
   },
+  zzz: {
+    // Ранги S/A/B храним как 5/4/3 — тогда pity и 50/50 считаются той же логикой,
+    // а на экране показываем буквы (ranks).
+    name: 'Zenless Zone Zero', short: 'ZZZ', top: 5, icon: 'fa-solid fa-tv', ranks: { 5: 'S', 4: 'A', 3: 'B' },
+    roll: 'сигнал', cons: 'Майндскейп', consMax: 6, gear: 'Диски', rarities: [5, 4],
+    weapon: 'Амплификатор', weaponMany: 'Амплификаторы', weaponWord: 'амплификатор',
+    // порядок как в игре; ядро — 7 уровней (базовый + A–F)
+    talents: ['Обычная атака', 'Уклонение', 'Помощь', 'Особая атака', 'Цепная атака', 'Ядро'], talentMax: [12, 12, 12, 12, 12, 7], levelMax: 60,
+    pools: {
+      char: { label: 'Эксклюзивный', types: ['2'], hard: 90, soft: 75, fifty: 'char', guarantee: true },
+      weapon: { label: 'Амплификаторы', types: ['3'], hard: 80, soft: 65, fifty: 'weapon', guarantee: true },
+      // повторные каналы («Повтор»/«Отголоски») — свой счётчик; есть не у всех версий API
+      rerunChar: { label: 'Повтор: агенты', types: ['102'], hard: 90, soft: 75, fifty: 'char', guarantee: true, optional: true },
+      rerunWeapon: { label: 'Повтор: амплификаторы', types: ['103'], hard: 80, soft: 65, fifty: 'weapon', guarantee: true, optional: true },
+      standard: { label: 'Стандарт', types: ['1'], hard: 90, soft: 75 },
+      bangboo: { label: 'Банбу', types: ['5'], hard: 80, soft: 65 },
+    },
+    // ZZZ отдаёт историю по real_gacha_type; его же пишем в запись (g), а не
+    // gacha_type из ответа — так копилки не зависят от номеров баннеров.
+    query: ['2', '3', '102', '103', '1', '5'],
+    std: {
+      char: ['Grace', 'Koleda', 'Nekomata', 'Soldier 11', 'Lycaon', 'Rina'],
+      weapon: ['Steel Cushion', 'The Restrained', 'Fusion Compiler', 'Hellfire Gears', 'The Brimstone', 'Weeping Cradle'],
+    },
+  },
   endfield: {
     name: 'Arknights: Endfield', short: 'Endfield', top: 6, icon: 'fa-solid fa-industry',
-    roll: 'поиск', cons: 'Потенциал', consMax: 5, gear: 'Снаряжение',
+    roll: 'поиск', cons: 'Потенциал', consMax: 5, gear: 'Снаряжение', rarities: [6, 5, 4],
+    weapon: 'Оружие', weaponMany: 'Оружие', weaponWord: 'оружие',
     talents: ['Базовая атака', 'Боевой навык', 'Комбо-навык', 'Ультимейт'], talentMax: 12, levelMax: 90,
     pools: {
       // В Endfield гаранта после проигрыша нет: каждый 6★ — монетка 50/50,
@@ -68,9 +101,32 @@ export const GAMES = {
     // Список стандартных 6★ надёжно проверить не удалось — заполняется в настройках.
     std: { char: [], weapon: [] },
   },
+  arknights: {
+    // Старый Arknights. Оружия нет. 6★: после 50 круток без него шанс растёт на 2%
+    // за крутку — к 99-й гарантирован. Гаранта после «проигрыша» нет; на
+    // лимитированном баннере за 300 круток можно забрать лимитку (разово).
+    // «5★ за 10 круток» в Arknights нет (только первые 10 на баннере) — noMidPity.
+    name: 'Arknights', short: 'Arknights', top: 6, icon: 'fa-solid fa-chess-rook', noMidPity: true,
+    roll: 'поиск', cons: 'Потенциал', consMax: 5, gear: 'Модули', rarities: [6, 5, 4, 3],
+    weapon: null, weaponMany: null, weaponWord: null,
+    talents: ['Элита', 'Навык 1', 'Навык 2', 'Навык 3'], talentMax: [2, 10, 10, 10], levelMax: 90,
+    pools: {
+      char: { label: 'Лимитированный', types: ['limited'], hard: 99, soft: 50, fifty: 'char', guarantee: false, spark: 300 },
+      standard: { label: 'Стандарт и ивенты', types: ['standard'], hard: 99, soft: 50 },
+      kernel: { label: 'Ядро (Kernel)', types: ['kernel'], hard: 99, soft: 50 },
+    },
+    query: [], // истории по API нет — только вручную
+    // кто «не рейт-ап», зависит от баннера — заполняется в настройках
+    std: { char: [], weapon: [] },
+  },
 };
 
 export const GAME_KEYS = Object.keys(GAMES);
+
+// Как подписать редкость: «5★» или ранг «S» (ZZZ)
+export const rarityLabel = (game, r) => GAMES[game]?.ranks?.[r] || `${r}★`;
+// Максимум таланта: у одних игр общий, у других — свой для каждой строки
+export const talentMaxOf = (game, i) => { const m = GAMES[game].talentMax; return Array.isArray(m) ? m[i] ?? m[0] : m; };
 
 // gacha_type → ключ копилки
 export function poolOf(game, type) {
@@ -116,9 +172,13 @@ export function parseImportLink(text, hint) {
 
   let game = null;
   const biz = params.game_biz || '';
-  if (/^hk4e/.test(biz) || /hk4e|genshin|e20190909gacha/i.test(s)) game = 'genshin';
-  else if (/^hkrpg/.test(biz) || /hkrpg|starrail|gacha_record/i.test(s)) game = 'hsr';
-  else if (hint === 'genshin' || hint === 'hsr') game = hint;
+  if (/^nap/.test(biz)) game = 'zzz';
+  else if (/^hk4e/.test(biz)) game = 'genshin';
+  else if (/^hkrpg/.test(biz)) game = 'hsr';
+  else if (/nap_(global|cn)|operation-nap|\/nap\/|zenless/i.test(s)) game = 'zzz';
+  else if (/hk4e|genshin|e20190909gacha/i.test(s)) game = 'genshin';
+  else if (/hkrpg|starrail|gacha_record/i.test(s)) game = 'hsr';
+  else if (['genshin', 'hsr', 'zzz'].includes(hint)) game = hint;
   if (!game) return { error: 'Не понял, от какой игры ссылка' };
   if (hint && hint !== game) return { error: `Это ссылка от ${GAMES[game].short}, а выбрана ${GAMES[hint].short}` };
   return { game, params };
@@ -130,11 +190,13 @@ export function parseImportLink(text, hint) {
 // { i: id, t: 'YYYY-MM-DD HH:mm:ss', n: имя, r: редкость, k: 'c'|'w', g: gacha_type,
 //   b?: баннер (Endfield), f?: бесплатная, c?: сколько круток представляет запись (ручной ввод) }
 
-export function fromHoyo(x) {
+// ZZZ: rank_type 4/3/2 (S/A/B) → 5/4/3, копилка — по запрошенному real_gacha_type.
+export function fromHoyo(x, game, queryType) {
+  const zzz = game === 'zzz';
   return {
-    i: String(x.id), t: x.time, n: x.name, r: Number(x.rank_type),
-    k: /weapon|light cone|оруж|конус/i.test(x.item_type || '') ? 'w' : 'c',
-    g: String(x.gacha_type),
+    i: String(x.id), t: x.time, n: x.name, r: Number(x.rank_type) + (zzz ? 1 : 0),
+    k: /weapon|light cone|w-engine|оруж|конус|амплиф/i.test(x.item_type || '') ? 'w' : 'c',
+    g: zzz && queryType ? String(queryType) : String(x.gacha_type),
   };
 }
 
@@ -208,7 +270,7 @@ export function summarize(game, pulls) {
   for (const k of Object.keys(by)) {
     const list = by[k].sort(cmpPull);
     out[k] = poolSummary(list, g.top);
-    // Endfield: сколько круток на текущем баннере (к разовому гаранту 120)
+    // Endfield/Arknights: сколько круток на текущем баннере (к разовому гаранту)
     if (g.pools[k].spark) {
       const last = list[list.length - 1]?.b;
       if (last) out[k].banner = { name: last, pulls: list.filter((p) => p.b === last).reduce((s, p) => s + (p.c || 1), 0) };

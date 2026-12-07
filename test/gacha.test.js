@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   GAMES, poolOf, parseImportLink, fromHoyo, fromEndfield, cmpId, mergePulls, poolSummary, summarize,
-  classifyTops, avgPity, manualTop, manualFiller, chunkPulls,
+  classifyTops, avgPity, manualTop, manualFiller, chunkPulls, rarityLabel, talentMaxOf, sessionRecords, GAME_KEYS,
 } from '../src/lib/gacha.js';
 import { emptyChar, charReadiness, teamReport, matsLeft } from '../src/lib/gachaPlan.js';
 
@@ -42,6 +42,61 @@ describe('разбор ссылки', () => {
     expect(parseImportLink('AbCdEf1234567890xyzQ', 'endfield').params.token).toBe('AbCdEf1234567890xyzQ');
     expect(parseImportLink('"AbCdEf1234567890xyzQ:12345"', 'endfield').params.token).toBe('AbCdEf1234567890xyzQ');
     expect(parseImportLink('коротко', 'endfield').error).toBeTruthy();
+  });
+});
+
+describe('ZZZ и Arknights', () => {
+  it('ZZZ: ссылка по game_biz и по адресу API', () => {
+    const a = parseImportLink('https://public-operation-nap-sg.hoyoverse.com/common/gacha_record/api/getGachaLog?authkey_ver=1&authkey=ab%2Bcd&game_biz=nap_global&region=prod_gf_eu&real_gacha_type=2');
+    expect(a.game).toBe('zzz');
+    expect(a.params.authkey).toBe('ab+cd');
+    expect(a.params.region).toBe('prod_gf_eu');
+    expect(parseImportLink('https://gs.hoyoverse.com/nap/event/e20230424gacha/index.html?authkey=xyz#/log').game).toBe('zzz');
+    expect(parseImportLink('https://x/?authkey=1&game_biz=nap_global', 'hsr').error).toMatch(/ZZZ/);
+  });
+  it('ZZZ: ранги S/A/B → 5/4/3, копилка — по запрошенному каналу', () => {
+    const p = fromHoyo({ id: '17', time: '2026-01-01 00:00:00', name: 'Ellen', rank_type: '4', item_type: 'Agents', gacha_type: '2001' }, 'zzz', '2');
+    expect(p.r).toBe(5);
+    expect(p.g).toBe('2');
+    expect(poolOf('zzz', p.g)).toBe('char');
+    const w = fromHoyo({ id: '18', time: '2026-01-01 00:00:00', name: 'Deep Sea Visitor', rank_type: '4', item_type: 'W-Engines', gacha_type: '3001' }, 'zzz', '3');
+    expect(w.k).toBe('w');
+    expect(poolOf('zzz', w.g)).toBe('weapon');
+    // остальные игры как раньше
+    expect(fromHoyo({ id: '1', time: '', name: 'x', rank_type: '5', item_type: 'Character', gacha_type: '301' }).r).toBe(5);
+  });
+  it('ZZZ: проигрыш 50/50 на стандартного — следующий гарант', () => {
+    const pulls = [...filler(70, '2'), drop('Grace', 5, '2'), ...filler(40, '2'), drop('Ellen', 5, '2')];
+    const s = summarize('zzz', pulls).char;
+    const c = classifyTops(s.tops, { stdNames: GAMES.zzz.std.char, guarantee: true });
+    expect(c.list.map((t) => t.res)).toEqual(['lost', 'guar']);
+  });
+  it('подписи рангов и максимумы талантов', () => {
+    expect(rarityLabel('zzz', 5)).toBe('S');
+    expect(rarityLabel('zzz', 4)).toBe('A');
+    expect(rarityLabel('arknights', 6)).toBe('6★');
+    expect(talentMaxOf('zzz', 5)).toBe(7);
+    expect(talentMaxOf('arknights', 0)).toBe(2);
+    expect(talentMaxOf('genshin', 2)).toBe(10);
+    expect(emptyChar('arknights', 'Amiya').talentTargets).toEqual([2, 9, 9, 9]);
+  });
+  it('Arknights: ручная сессия, pity до 99, без оружия', () => {
+    const { records } = sessionRecords({ game: 'arknights', pool: 'char', count: 60, drops: [{ n: 'Wiš\'adel', r: 6, k: 'c', at: 55 }] });
+    const s = summarize('arknights', records).char;
+    expect(s.tops[0].p).toBe(55);
+    expect(s.pity).toBe(5);
+    expect(manualTop({ game: 'arknights', pool: 'char', name: 'x', at: 99, currentPity: 0 }).c).toBe(99);
+    expect(manualTop({ game: 'arknights', pool: 'char', name: 'x', at: 100, currentPity: 0 }).error).toBeTruthy();
+    expect(GAMES.arknights.weapon).toBeNull();
+  });
+  it('у всех игр есть всё, что нужно экрану', () => {
+    for (const k of GAME_KEYS) {
+      const g = GAMES[k];
+      expect(g.rarities.length, k).toBeGreaterThan(0);
+      expect(Object.keys(g.pools).length, k).toBeGreaterThan(0);
+      expect(g.talents.length, k).toBeGreaterThan(0);
+      for (const t of g.query) expect(poolOf(k, t), `${k} ${t}`).toBeTruthy();
+    }
   });
 });
 

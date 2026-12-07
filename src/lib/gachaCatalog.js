@@ -8,11 +8,13 @@ import upcoming from '../gacha/upcoming.json';
 const loaders = {
   genshin: () => import('../gacha/genshin.json'),
   hsr: () => import('../gacha/hsr.json'),
+  zzz: () => import('../gacha/zzz.json'),
   endfield: () => import('../gacha/endfield.json'),
+  arknights: () => import('../gacha/arknights.json'),
 };
 const cache = {};
 export function loadCatalog(game) {
-  if (!cache[game]) cache[game] = loaders[game]().then((m) => withUpcoming(m.default || m, upcoming[game]));
+  if (!cache[game]) cache[game] = loaders[game]().then((m) => withUpcoming(m.default || m, upcoming[game] || []));
   return cache[game];
 }
 
@@ -59,8 +61,17 @@ export const ELEMENTS = {
     Physical: ['Физический', '#c7c7c7'], Fire: ['Огненный', '#e62929'], Ice: ['Ледяной', '#47c7fd'], Thunder: ['Электрический', '#d376f0'],
     Wind: ['Ветряной', '#00ff9c'], Quantum: ['Квантовый', '#6f60e0'], Imaginary: ['Мнимый', '#f4d258'],
   },
+  zzz: {
+    Physics: ['Физический', '#e0c35a'], Fire: ['Огненный', '#ef5a35'], Ice: ['Ледяной', '#7fd3f0'], Elec: ['Электрический', '#3fa2f0'],
+    Ether: ['Эфирный', '#e55fb7'], Wind: ['Ветровой', '#5fd6a2'], Lumen: ['Люмен', '#f4e27a'],
+  },
   endfield: {
     Physical: ['Физический', '#c7c7c7'], Heat: ['Жар', '#ef7a35'], Cryo: ['Крио', '#7fd3f0'], Electric: ['Электро', '#e0c93c'], Nature: ['Природа', '#8cc63f'],
+  },
+  // У Arknights стихий нет — вместо них классы
+  arknights: {
+    PIONEER: ['Авангард', '#5c8fd6'], WARRIOR: ['Страж', '#d65c5c'], TANK: ['Защитник', '#c9a347'], SNIPER: ['Снайпер', '#7cc26a'],
+    CASTER: ['Кастер', '#a974d6'], MEDIC: ['Медик', '#5fd6c4'], SUPPORT: ['Поддержка', '#d68ac2'], SPECIAL: ['Специалист', '#8a8a8a'],
   },
 };
 
@@ -68,6 +79,10 @@ export const WEAPONS = {
   SWORD_ONE_HAND: 'Одноручный меч', CLAYMORE: 'Двуручный меч', POLE: 'Древковое', BOW: 'Лук', CATALYST: 'Катализатор',
   Warrior: 'Разрушение', Rogue: 'Охота', Mage: 'Эрудиция', Shaman: 'Гармония', Warlock: 'Небытие', Knight: 'Сохранение',
   Priest: 'Изобилие', Memory: 'Память', Elation: 'Радость',
+  // ZZZ: специализация агента
+  Attack: 'Атака', Stun: 'Оглушение', Anomaly: 'Аномалия', Support: 'Поддержка', Defense: 'Защита', Rupture: 'Прорыв', Armorer: 'Оружейник',
+  // Arknights: где стоит
+  MELEE: 'Ближний бой', RANGED: 'Дальний бой',
 };
 
 export const elementOf = (game, el) => ELEMENTS[game]?.[el] || (el ? [el, '#999'] : null);
@@ -94,6 +109,8 @@ export function filterCatalog(list, { q = '', rarity = 'all', el = 'all', show =
 export function guideLink(game, c) {
   // у Prydwen адреса Endfield совпадают с нашими id
   if (game === 'endfield' && !c.custom) return `https://www.prydwen.gg/arknights-endfield/characters/${c.id}`;
+  // у Prydwen адреса ZZZ — английское имя через дефис
+  if (game === 'zzz' && !c.custom && c.en) return `https://www.prydwen.gg/zenless/characters/${c.en.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
   const q = `${c.en || c.name} ${GAMES[game].name} build team guide`;
   return `https://duckduckgo.com/?q=${encodeURIComponent(q)}`;
 }

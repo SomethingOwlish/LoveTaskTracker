@@ -16,7 +16,12 @@ const HOYO = {
     global: 'https://public-operation-hkrpg-sg.hoyoverse.com/common/gacha_record/api/getGachaLog',
     cn: 'https://public-operation-hkrpg.mihoyo.com/common/gacha_record/api/getGachaLog',
   },
+  zzz: {
+    global: 'https://public-operation-nap-sg.hoyoverse.com/common/gacha_record/api/getGachaLog',
+    cn: 'https://public-operation-nap.mihoyo.com/common/gacha_record/api/getGachaLog',
+  },
 };
+const DEFAULT_BIZ = { hsr: 'hkrpg_global', zzz: 'nap_global' };
 // Коллаб-прыжки HSR (21/22) отдаются отдельным методом
 const HSR_COLLAB = {
   global: 'https://public-operation-hkrpg-sg.hoyoverse.com/common/gacha_record/api/getLdGachaLog',
@@ -40,12 +45,18 @@ async function hoyoPage(body) {
   if (!u.searchParams.has('authkey_ver')) u.searchParams.set('authkey_ver', '1');
   if (!u.searchParams.has('sign_type')) u.searchParams.set('sign_type', '2');
   if (!u.searchParams.has('auth_appid')) u.searchParams.set('auth_appid', 'webview_gacha');
-  if (game === 'hsr' && !u.searchParams.has('game_biz')) u.searchParams.set('game_biz', 'hkrpg_global');
+  if (DEFAULT_BIZ[game] && !u.searchParams.has('game_biz')) u.searchParams.set('game_biz', DEFAULT_BIZ[game]);
   u.searchParams.set('authkey', String(params.authkey));
   u.searchParams.set('lang', 'en'); // английские имена — по ним узнаём стандартных
-  u.searchParams.set('gacha_type', String(type));
-  if (game === 'genshin') u.searchParams.set('init_type', String(type));
-  else u.searchParams.set('default_gacha_type', String(type));
+  if (game === 'zzz') {
+    // ZZZ фильтрует по real_gacha_type (1 стандарт, 2 эксклюзив, 3 амплификаторы, 5 банбу, 102/103 повторы)
+    u.searchParams.set('real_gacha_type', String(type));
+    u.searchParams.set('init_log_gacha_base_type', String(type));
+  } else {
+    u.searchParams.set('gacha_type', String(type));
+    if (game === 'genshin') u.searchParams.set('init_type', String(type));
+    else u.searchParams.set('default_gacha_type', String(type));
+  }
   u.searchParams.set('page', '1');
   u.searchParams.set('size', '20');
   u.searchParams.set('end_id', /^\d+$/.test(String(endId || '')) ? String(endId) : '0');

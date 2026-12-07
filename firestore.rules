@@ -178,7 +178,7 @@ service cloud.firestore {
     // Читать можно обоим (посмотреть крутки друг друга), писать — только своё.
     function ownGachaDoc(id) {
       return id.matches(me() + '_.*') && request.resource.data.uid == me()
-        && request.resource.data.game in ['genshin', 'hsr', 'endfield'];
+        && request.resource.data.game in ['genshin', 'hsr', 'zzz', 'endfield', 'arknights'];
     }
     // сводка: pity, топ-дропы, поправки 50/50
     match /gacha/{id} {

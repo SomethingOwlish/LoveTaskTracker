@@ -168,7 +168,7 @@ src/
     GachaView.jsx      гача: крутки, развитие, отряды
     GachaChars.jsx     гача: каталог героев и отметки «есть у меня»
   gacha/
-    genshin.json, hsr.json   каталог героев (обновляет scripts/gacha-catalog.mjs)
+    genshin.json, hsr.json, zzz.json, arknights.json   каталог героев (обновляет scripts/gacha-catalog.mjs)
     endfield.json            каталог Endfield — правится руками
     guides.json, guides.js   подсказки по отрядам: собранные с сайтов + ручные правки
 public/
@@ -179,13 +179,14 @@ firestore.rules        правила доступа (вставить в Fireba
 
 ### Обновить каталог гача-героев
 
-Когда в Genshin или HSR выходят новые персонажи:
+Когда выходят новые персонажи (Genshin, HSR, ZZZ, Arknights):
 
 ```bash
-node scripts/gacha-catalog.mjs
+node scripts/gacha-catalog.mjs              # все игры
+node scripts/gacha-catalog.mjs zzz arknights # только эти
 ```
 
-Скрипт берёт русские имена, звёздность, стихии, описания и картинки из открытой базы Project Amber (gi.yatta.moe / sr.yatta.moe) и перезаписывает `src/gacha/genshin.json` и `src/gacha/hsr.json`. Для Endfield такой базы нет — новых героев дописывай в `src/gacha/endfield.json` (или прямо в приложении кнопкой «+»). Советы по отрядам: `src/gacha/guides.json` — собранные с сайтов гайдов (с полем `src` — источник), `src/gacha/guides.js` — ручные правки поверх, по английскому имени.
+Скрипт берёт русские имена, звёздность, стихии, описания и картинки из открытой базы Project Amber (gi.yatta.moe / sr.yatta.moe) для Genshin и HSR, из справочника Enka.Network для ZZZ (официальные русские имена, id совпадают с Enka) и из игровых данных глобальной версии для Arknights (имена английские — русской локализации у игры нет; вместо стихий — классы) и перезаписывает `src/gacha/*.json`. Для Endfield такой базы нет — новых героев дописывай в `src/gacha/endfield.json` (или прямо в приложении кнопкой «+»). Советы по отрядам: `src/gacha/guides.json` — собранные с сайтов гайдов (с полем `src` — источник), `src/gacha/guides.js` — ручные правки поверх, по английскому имени.
 
 ### Сербский: уроки и озвучка
 
@@ -213,7 +214,9 @@ AZURE_SPEECH_KEY=ключ AZURE_SPEECH_REGION=westeurope node scripts/serbian-tt
 
 ### Билды из Enka.Network
 
-«Развитие» → «Подтянуть билды из Enka» (Genshin, HSR и Endfield; у HSR без итоговых статов — Enka их не отдаёт). Ник профиля Enka и «чей аккаунт» хранятся в общем документе `gachaEnka/shared`; загружает билды каждый в своё «Развитие». Запросы к Enka идут через воркер (`/api/enka`, `worker/enka.js`). Аккаунт на Enka должен быть подтверждён и открыт.
+«Развитие» → «Подтянуть билды из Enka» (Genshin, HSR, ZZZ и Endfield; у HSR и ZZZ без итоговых статов — Enka их не отдаёт). Ник профиля Enka и «чей аккаунт» хранятся в общем документе `gachaEnka/shared`. Свой ник можно вписать в `src/config.js` (поле `enka` у пользователя) — тогда профиль всегда в списке, а его аккаунты по умолчанию считаются этого человека; загружает билды каждый в своё «Развитие». Запросы к Enka идут через воркер (`/api/enka`, `worker/enka.js`). Аккаунт на Enka должен быть подтверждён и открыт.
+
+Arknights (старый) — без Enka и без импорта истории: открытого API у глобальной версии нет, крутки и развитие вносятся вручную.
 
 Названия оружия, сетов и снаряжения — в `src/gacha/enka.json`. После патча с новым оружием или сетами:
 

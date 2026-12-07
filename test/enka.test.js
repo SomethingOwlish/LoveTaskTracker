@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   listBuilds, fromGenshin, fromEndfield, fromStarRail, hsrGearLevel, mergeBuilds, relicSetId, giGearLevel, efGearLevel, gameOfHoyo, ui,
+  fromZenless, zzzGearLevel, parseBuild,
 } from '../src/lib/enka.js';
 
 const dict = {
@@ -23,6 +24,13 @@ const dict = {
     weapons: { 23053: { n: 'Зачарованные царством огоньков', r: 5, icon: 'hsr/SpriteOutput/ItemIcon/LightConeIcons/23053' } },
     items: { 61291: { icon: 'hsr/r1', set: '129', r: 5 }, 61292: { icon: 'hsr/r2', set: '129', r: 5 } },
     sets: { 129: 'Блистательная чародейка' },
+  },
+  zzz: {
+    chars: { 1191: { n: 'Эллен', r: 5, el: 'Ice', art: 'zzz/IconRole21', side: 'zzz/IconRoleCircle21', skins: { 3111911: 'zzz/IconRole21_01' } } },
+    weapons: { 14119: { n: 'Глубоководный визитёр', r: 5, icon: 'zzz/Weapon_S_1191', main: [12101, 48], sec: [20103, 960] } },
+    items: { 31041: { suit: '31000', r: 5 }, 31042: { suit: '31000', r: 5 } },
+    suits: { 31000: { n: 'Дятлокор-электро', icon: 'zzz/SuitWoodpeckerElectro' } },
+    stats: { 12101: ['Сила атаки', ''], 11103: ['HP', ''], 20103: ['Шанс крита', '%'], 21103: ['Крит. урон', '%'], 12102: ['Сила атаки', '%'] },
   },
 };
 
@@ -59,11 +67,12 @@ const ardelia = {
 };
 
 describe('Enka: аккаунты и билды', () => {
-  it('типы аккаунтов: Genshin, HSR и Endfield, остальное не тащим', () => {
+  it('типы аккаунтов: Genshin, HSR, ZZZ и Endfield, остальное не тащим', () => {
     expect(gameOfHoyo(0)).toBe('genshin');
     expect(gameOfHoyo(1)).toBe('hsr');
+    expect(gameOfHoyo(2)).toBe('zzz');
     expect(gameOfHoyo(3)).toBe('endfield');
-    expect(gameOfHoyo(2)).toBeNull();
+    expect(gameOfHoyo(9)).toBeNull();
   });
   it('витрина первой, потом сохранённые от новых к старым', () => {
     const list = listBuilds({ 44: [
@@ -191,5 +200,57 @@ describe('Enka: запись в «Развитие»', () => {
     const again = mergeBuilds('genshin', first, [p]);
     expect(again.chars).toHaveLength(1);
     expect(again.chars[0].name).toBe('Кадзу');
+  });
+});
+
+describe('Enka: ZZZ', () => {
+  const disc = (slot, id, cr, cd) => ({ Slot: slot, Equipment: {
+    Id: id, Level: 15,
+    MainPropertyList: [{ PropertyId: 11103, PropertyValue: 550, PropertyLevel: 1 }],
+    RandomPropertyList: [{ PropertyId: 20103, PropertyValue: 240, PropertyLevel: cr }, { PropertyId: 21103, PropertyValue: 480, PropertyLevel: cd }],
+  } });
+  const ellen = {
+    Id: 1191, Level: 60, TalentLevel: 3, CoreSkillEnhancement: 6, SkinId: 3111911,
+    SkillLevelList: [{ Index: 0, Level: 12 }, { Index: 1, Level: 11 }, { Index: 2, Level: 10 }, { Index: 3, Level: 12 }, { Index: 6, Level: 9 }],
+    Weapon: { Id: 14119, Level: 60, BreakLevel: 5, UpgradeLevel: 1 },
+    EquippedList: [6, 5, 4, 3, 2, 1].map((n) => disc(n, n % 2 ? 31041 : 31042, 3, 3)),
+  };
+  const p = fromZenless('1191', ellen, dict, [{ id: '1191', name: 'Эллен', el: 'Ice', r: 5, img: 'cat.png' }]);
+  it('уровень, майндскейп, навыки в порядке игры, бонус М3, ядро', () => {
+    expect(p.name).toBe('Эллен');
+    expect(p.catalogId).toBe('1191');
+    expect(p.plan.level).toBe(60);
+    expect(p.plan.cons).toBe(3);
+    // обычная, уклонение, помощь, особая, цепная, ядро
+    expect(p.plan.talents).toEqual([12, 10, 9, 11, 12, 7]);
+    expect(p.card.talents[0].b).toBe(2);
+    expect(p.card.talents[5].b).toBe(0);
+    expect(p.card.art).toBe(ui('zzz/IconRole21_01'));
+  });
+  it('амплификатор: фаза и приблизительные статы', () => {
+    expect(p.plan.weapon).toBe('Глубоководный визитёр Ф1');
+    expect(p.card.weapon.stats[0]).toEqual({ l: 'Сила атаки', v: String(Math.floor(48 * (1 + 0.1568166666666667 * 60 + 0.8922 * 5))) });
+    expect(p.card.weapon.stats[1]).toEqual({ l: 'Шанс крита', v: '24%' });
+  });
+  it('диски по слотам, сет 4+2, крит-ценность по допам', () => {
+    expect(p.card.gear).toHaveLength(6);
+    expect(p.card.gear[0].main).toEqual({ l: 'HP', v: String(Math.floor(550 * (1 + 15 * 0.2))) });
+    expect(p.card.gear[0].subs[0]).toEqual({ l: 'Шанс крита', v: '7.2%' });
+    expect(p.card.sets).toEqual([{ n: 'Дятлокор-электро', k: 4 }]);
+    // (7.2×2 + 14.4) × 6 дисков
+    expect(p.card.cv).toBe(172.8);
+    expect(p.plan.gear).toBe(4);
+  });
+  it('навыки словарём тоже понимает; parseBuild выбирает ZZZ', () => {
+    const q = parseBuild('zzz', '1191', { ...ellen, TalentLevel: 0, SkillLevelList: { 0: 5, 2: 4 } }, dict, []);
+    expect(q.plan.talents.slice(0, 2)).toEqual([5, 4]);
+    expect(q.card.talents[0].b).toBe(0);
+    expect(q.name).toBe('Эллен');
+  });
+  it('оценка дисков', () => {
+    expect(zzzGearLevel(0, 0)).toBe(0);
+    expect(zzzGearLevel(5, 200)).toBe(1);
+    expect(zzzGearLevel(6, 60)).toBe(2);
+    expect(zzzGearLevel(6, 100)).toBe(3);
   });
 });
