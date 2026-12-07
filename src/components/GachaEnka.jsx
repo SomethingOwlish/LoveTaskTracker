@@ -237,7 +237,7 @@ export function BuildCard({ name, e, owner, src = (u) => u, cardRef }) {
             <div>
               <div className="ek-wname">{e.weapon.n}</div>
               <div className="ek-wsub">
-                ур. {e.weapon.lv}{e.game === 'genshin' ? ` · R${e.weapon.ref}` : e.weapon.ref ? ` · П${e.weapon.ref}` : ''}
+                ур. {e.weapon.lv}{e.game === 'genshin' ? ` · R${e.weapon.ref}` : e.game === 'hsr' ? ` · S${e.weapon.ref}` : e.weapon.ref ? ` · П${e.weapon.ref}` : ''}
                 {(e.weapon.stats || []).map((s) => <span key={s.l}> · {s.l} {s.v}</span>)}
               </div>
             </div>

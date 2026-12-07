@@ -13,9 +13,8 @@ import { emptyChar } from './gachaPlan.js';
 export const ENKA_UI = 'https://enka.network/ui/';
 export const ui = (path) => (path ? (/^https?:/.test(path) ? path : `${ENKA_UI}${path.replace(/^\/?(ui\/)?/, '').replace(/\.png$/, '')}.png`) : '');
 
-// hoyo_type в профиле Enka. Остальные игры (ZZZ, HSR) показываем, но не тащим:
-// у HSR формат билдов другой, проверить его пока не на чем.
-export const HOYO_GAMES = { 0: 'genshin', 3: 'endfield' };
+// hoyo_type в профиле Enka. Остальные игры (ZZZ) показываем, но не тащим.
+export const HOYO_GAMES = { 0: 'genshin', 1: 'hsr', 3: 'endfield' };
 export const gameOfHoyo = (type) => HOYO_GAMES[type] || null;
 
 export const profileUrl = (user) => `https://enka.network/u/${encodeURIComponent(user)}/`;
@@ -211,8 +210,102 @@ export function fromEndfield(avatarId, a, dict, catalog = []) {
   };
 }
 
+/* ---------------- Honkai: Star Rail ---------------- */
+
+// Итоговых статов Enka для HSR не отдаёт (их считает сайт) — берём уровень,
+// эйдолоны, следы, конус и реликвии; в «Развитии» статы остаются ручными.
+const HSR_PROPS = {
+  HPDelta: ['HP'], HPAddedRatio: ['HP', 1], AttackDelta: ['Сила атаки'], AttackAddedRatio: ['Сила атаки', 1],
+  DefenceDelta: ['Защита'], DefenceAddedRatio: ['Защита', 1], SpeedDelta: ['Скорость'], SpeedAddedRatio: ['Скорость', 1],
+  CriticalChance: ['Шанс крита', 1], CriticalDamage: ['Крит. урон', 1],
+  StatusProbability: ['Шанс эффекта', 1], StatusResistance: ['Сопр. эффектам', 1],
+  BreakDamageAddedRatio: ['Эффект пробития', 1], HealRatio: ['Бонус исцеления', 1], SPRatio: ['Восст. энергии', 1],
+  PhysicalAddedRatio: ['Физ. урон', 1], FireAddedRatio: ['Огн. урон', 1], IceAddedRatio: ['Лед. урон', 1],
+  ThunderAddedRatio: ['Элек. урон', 1], WindAddedRatio: ['Ветр. урон', 1], QuantumAddedRatio: ['Квант. урон', 1],
+  ImaginaryAddedRatio: ['Мним. урон', 1],
+  BaseHP: ['HP'], BaseAttack: ['Сила атаки'], BaseDefence: ['Защита'],
+};
+const HSR_SLOTS = 6; // голова, руки, тело, ноги, сфера, канат
+const hsrStat = (type, val) => {
+  const [l, pct] = HSR_PROPS[String(type || '').replace(/Base$/, '')] || [String(type || '?')];
+  if (pct) return { l, v: `${round1(val * 100)}%` };
+  return { l, v: String(/^Speed/.test(type) ? round1(val) : Math.round(val)) };
+};
+
+// У HSR один ролл крита меньше, чем в Genshin (~5.8 КЦ против ~7.8) — пороги ниже.
+export function hsrGearLevel(pieces, cv) {
+  if (!pieces) return 0;
+  if (pieces < HSR_SLOTS || cv < 45) return 1;
+  if (cv < 90) return 2;
+  if (cv < 135) return 3;
+  return 4;
+}
+
+export function fromStarRail(avatarId, a, dict, catalog = []) {
+  const id = String(a.avatarId ?? avatarId);
+  const info = dict.hsr.chars[id] || {};
+  const cat = catalog.find((c) => String(c.id) === id) || null;
+  const level = a.level || 1;
+  const cons = a.rank || 0;
+  const tree = Object.fromEntries((a.skillTreeList || []).map((t) => [Number(t.pointId), t.level]));
+  // бонус эйдолонов к навыкам: всё, что открыто до текущего эйдолона
+  const bonus = [0, 0, 0, 0];
+  for (let r = 1; r <= cons; r += 1) {
+    for (const [slot, add] of Object.entries(info.bonus?.[r] || {})) bonus[slot] += add;
+  }
+  const talents = GAMES.hsr.talents.map((l, i) => ({ l, lv: tree[Number(id) * 1000 + i + 1] || 1, b: bonus[i] }));
+
+  const eq = a.equipment;
+  const wd = eq ? dict.hsr.weapons[String(eq.tid)] : null;
+  const weapon = eq ? {
+    n: wd?.n || 'Световой конус', icon: wd ? ui(wd.icon) : '', r: wd?.r || 0,
+    lv: eq.level || 1, ref: eq.rank || 1,
+    stats: (eq._flat?.props || []).map((p) => hsrStat(p.type, p.value)),
+  } : null;
+
+  const relics = [...(a.relicList || [])].sort((x, y) => (x.type || 0) - (y.type || 0));
+  const gear = relics.map((r) => {
+    const it = dict.hsr.items[String(r.tid)] || {};
+    const [main, ...subs] = r._flat?.props || [];
+    return {
+      icon: it.icon ? ui(it.icon) : '', set: dict.hsr.sets[String(r._flat?.setID ?? it.set)] || '', r: it.r || 0,
+      lv: r.level ?? null, main: main ? hsrStat(main.type, main.value) : null,
+      subs: subs.map((p) => hsrStat(p.type, p.value)),
+    };
+  });
+  const crit = relics.map((r) => {
+    const subs = (r._flat?.props || []).slice(1);
+    const get = (t) => (subs.find((p) => p.type === t)?.value || 0) * 100;
+    return { cr: get('CriticalChance'), cd: get('CriticalDamage') };
+  });
+  const cv = round1(critValue(crit));
+  // 4 реликвии (голова/руки/тело/ноги) дают сет 2/4, украшения (сфера/канат) — свой сет из 2
+  const setCount = {};
+  gear.forEach((g) => { if (g.set) setCount[g.set] = (setCount[g.set] || 0) + 1; });
+  const sets = Object.entries(setCount).filter(([, n]) => n >= 2).map(([n, k]) => ({ n, k: k >= 4 ? 4 : 2 }));
+  const art = info.skins?.[a.dressedSkinId] || info.art;
+
+  return {
+    key: id,
+    catalogId: cat ? cat.id : null,
+    name: cat?.name || info.n || `Персонаж ${id}`,
+    plan: {
+      level, cons, talents: talents.map((t) => t.lv),
+      weapon: weapon ? `${weapon.n} S${weapon.ref}` : '',
+      gear: hsrGearLevel(gear.length, cv), stats: null,
+    },
+    card: {
+      game: 'hsr', el: info.el || cat?.el || '', r: info.r || cat?.r || 5,
+      art: art ? ui(art) : '', icon: cat?.img || (info.side ? ui(info.side) : ''),
+      level, cons, talents, weapon, gear, sets, cv, stats: [],
+    },
+  };
+}
+
 export function parseBuild(game, avatarId, data, dict, catalog) {
-  return game === 'genshin' ? fromGenshin(avatarId, data, dict, catalog) : fromEndfield(avatarId, data, dict, catalog);
+  if (game === 'genshin') return fromGenshin(avatarId, data, dict, catalog);
+  if (game === 'hsr') return fromStarRail(avatarId, data, dict, catalog);
+  return fromEndfield(avatarId, data, dict, catalog);
 }
 
 /* ---------------- Запись в «Развитие» ---------------- */
