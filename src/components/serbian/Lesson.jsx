@@ -19,7 +19,7 @@ export function LessonScreen({ lesson, pool, repeat, onExit, onFinish }) {
   return (
     <div className="sr-lesson">
       {lesson.type === 'words' && <WordsRunner lesson={lesson} pool={pool} onExit={onExit} onDone={finish} />}
-      {lesson.type === 'rule' && <RuleRunner lesson={lesson} onExit={onExit} onDone={finish} />}
+      {(lesson.type === 'rule' || lesson.type === 'drill') && <RuleRunner lesson={lesson} onExit={onExit} onDone={finish} />}
       {lesson.type === 'dialog' && <DialogRunner lesson={lesson} onExit={onExit} onDone={finish} />}
     </div>
   );
@@ -185,7 +185,7 @@ function Match({ pairs, onDone }) {
 /* ---------- Правило ---------- */
 
 function RuleRunner({ lesson, onExit, onDone }) {
-  const [phase, setPhase] = useState('read');
+  const [phase, setPhase] = useState(lesson.type === 'drill' ? 'do' : 'read');
   const [list, setList] = useState(() => lesson.exercises.map((e) => ({ ...e, options: e.options ? shuffle(e.options) : null })));
   const [i, setI] = useState(0);
   const [picked, setPicked] = useState(null);
@@ -234,6 +234,7 @@ function RuleRunner({ lesson, onExit, onDone }) {
       <Top title={lesson.title} value={i} max={list.length} onExit={onExit} />
       <div className="sr-body">
         <div className="sr-kicker">{ex.options ? 'Выбери вариант' : 'Впиши слово'}</div>
+        {ex.from && <div className="hint sr-from">{ex.from}</div>}
         <div className="sr-q card">
           <Sr text={ex.q} size="md" />
           {ex.ru && <div className="sr-ex-ru">{ex.ru}</div>}
@@ -253,9 +254,9 @@ function RuleRunner({ lesson, onExit, onDone }) {
           {status === 'almost' && <div>Проверь č ć š ž đ.</div>}
           {ex.why && <div className="sr-why">{ex.why}</div>}
         </Feedback>
-        <details className="sr-peek">
-          <summary>Подсмотреть правило</summary>
-          <RuleText lesson={lesson} />
+        <details className="sr-peek" key={ex.rule?.id || lesson.id}>
+          <summary>Подсмотреть правило{ex.rule ? `: ${ex.rule.title}` : ''}</summary>
+          <RuleText lesson={ex.rule || lesson} />
         </details>
       </div>
       <div className="sr-foot">
@@ -362,9 +363,9 @@ function Result({ lesson, result, repeat, onExit }) {
     <div className="sr-result">
       <div className="sr-result-ico"><i className="fa-solid fa-check" /></div>
       <h2 className="sr-h">Браво!</h2>
-      <p className="hint">«{lesson.title}» {repeat ? 'повторён' : 'пройден'}</p>
+      <p className="hint">{lesson.type === 'drill' ? `Заданий: ${lesson.exercises.length}${result.mistakes ? `, ошибок: ${result.mistakes}` : ', без ошибок'}` : `«${lesson.title}» ${repeat ? 'повторён' : 'пройден'}`}</p>
       <div className="card sr-pts">
-        <div><span>{repeat ? 'Повтор урока' : 'Урок пройден'}</span><span>+{base}</span></div>
+        <div><span>{repeat ? 'Повтор урока' : lesson.type === 'drill' ? 'Тренировка' : 'Урок пройден'}</span><span>+{base}</span></div>
         {result.pts > base && <div><span>Без ошибок</span><span>+{result.pts - base}</span></div>}
         <div className="sum"><span>Итого</span><span>+{result.pts}</span></div>
       </div>
