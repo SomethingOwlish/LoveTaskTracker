@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { sessionRecords, sessionPreview, summarize, mergePulls, editTop, classifyTops } from '../src/lib/gacha.js';
-import { applyDrops, mergeCatalog, filterCatalog, withUpcoming, nameHints } from '../src/lib/gachaCatalog.js';
+import { applyDrops, mergeCatalog, filterCatalog, withUpcoming, nameHints, markByNames } from '../src/lib/gachaCatalog.js';
 import upcoming from '../src/gacha/upcoming.json';
 import genshin from '../src/gacha/genshin.json';
 import hsr from '../src/gacha/hsr.json';
@@ -138,5 +138,16 @@ describe('каталог', () => {
   it('подсказки по отрядам находятся по английскому имени', () => {
     const cat = mergeCatalog('genshin', genshin);
     expect(cat.find((c) => c.en === 'Furina').guide.role).toMatch(/Саппорт/);
+  });
+});
+
+describe('отметить списком', () => {
+  const cat = [{ id: 'a', name: 'Амия', en: 'Amiya' }, { id: 'b', name: "Ch'en the Dawnstreak", en: "Ch'en the Dawnstreak" }, { id: 'c', name: 'Saria', en: 'Saria' }];
+  it('по-русски и по-английски, знаки и регистр не важны, уже отмеченных не трогаем', () => {
+    const r = markByNames(cat, { c: { cons: 3 } }, 'amiya\nChen the dawnstreak, Saria; Кто-то, Амия');
+    expect(r.added).toEqual(['Амия', "Ch'en the Dawnstreak"]);
+    expect(r.already).toEqual(['Saria']);
+    expect(r.missing).toEqual(['Кто-то']);
+    expect(r.owned).toEqual({ a: { cons: 0 }, b: { cons: 0 }, c: { cons: 3 } });
   });
 });

@@ -4,7 +4,7 @@
 //    звёздность, стихия, оружие/путь, короткое описание и картинка;
 //  • ZZZ — справочник Enka.Network (официальные русские имена, ранг, стихия,
 //    специализация, иконка); id совпадают с Enka, поэтому билды находят героя;
-//  • Arknights (старый) — игровые данные глобальной версии (ArknightsGameData_YoStar).
+//  • Arknights (старый) — игровые данные глобальной версии (ArknightsAssets/ArknightsGamedata), все 1–6★.
 //    Официального русского перевода у игры нет — имена английские.
 // Запуск: `node scripts/gacha-catalog.mjs` (все) или `node scripts/gacha-catalog.mjs zzz arknights`.
 // Пишет src/gacha/{genshin,hsr,zzz,arknights}.json.
@@ -144,7 +144,8 @@ async function zzz() {
 }
 
 async function arknights() {
-  const r = await fetch('https://raw.githubusercontent.com/Kengxxiao/ArknightsGameData_YoStar/main/en_US/gamedata/excel/character_table.json', { headers: { 'user-agent': 'gacha-catalog-script' } });
+  // ArknightsAssets/ArknightsGamedata обновляется с каждым патчем глобалки (YoStar-дамп отстаёт)
+  const r = await fetch('https://raw.githubusercontent.com/ArknightsAssets/ArknightsGamedata/master/en/gamedata/excel/character_table.json', { headers: { 'user-agent': 'gacha-catalog-script' } });
   if (!r.ok) throw new Error(`${r.status} character_table`);
   const table = await r.json();
   const PROF = ['PIONEER', 'WARRIOR', 'TANK', 'SNIPER', 'CASTER', 'MEDIC', 'SUPPORT', 'SPECIAL'];
@@ -152,7 +153,6 @@ async function arknights() {
   for (const [id, c] of Object.entries(table)) {
     if (!id.startsWith('char_') || c.isNotObtainable || !PROF.includes(c.profession)) continue;
     const rar = Number(String(c.rarity).replace('TIER_', ''));
-    if (rar < 3) continue; // роботы и 1–2★ в крутках не важны
     out.push({
       id, name: c.name, en: c.name, r: rar, el: c.profession, w: c.position || null,
       img: `https://raw.githubusercontent.com/yuanyan3060/ArknightsGameResource/main/avatar/${id}.png`, d: '',

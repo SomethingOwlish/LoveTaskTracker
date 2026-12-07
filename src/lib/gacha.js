@@ -107,7 +107,7 @@ export const GAMES = {
     // лимитированном баннере за 300 круток можно забрать лимитку (разово).
     // «5★ за 10 круток» в Arknights нет (только первые 10 на баннере) — noMidPity.
     name: 'Arknights', short: 'Arknights', top: 6, icon: 'fa-solid fa-chess-rook', noMidPity: true,
-    roll: 'поиск', cons: 'Потенциал', consMax: 5, gear: 'Модули', rarities: [6, 5, 4, 3],
+    roll: 'поиск', cons: 'Потенциал', consMax: 5, gear: 'Модули', rarities: [6, 5, 4, 3, 2, 1],
     weapon: null, weaponMany: null, weaponWord: null,
     talents: ['Элита', 'Навык 1', 'Навык 2', 'Навык 3'], talentMax: [2, 10, 10, 10], levelMax: 90,
     pools: {

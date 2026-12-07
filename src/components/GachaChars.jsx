@@ -5,7 +5,7 @@ import { toast, reportError } from '../lib/toast';
 import { GAMES, rarityLabel } from '../lib/gacha';
 import { emptyChar } from '../lib/gachaPlan';
 import {
-  loadCatalog, mergeCatalog, filterCatalog, ELEMENTS, WEAPONS, elementOf, guideLink, customChar, nameHints,
+  loadCatalog, mergeCatalog, filterCatalog, ELEMENTS, WEAPONS, elementOf, guideLink, customChar, nameHints, markByNames,
 } from '../lib/gachaCatalog';
 
 const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
@@ -95,6 +95,7 @@ export function CharsSection({ uid, game, mine, roster, save }) {
   const [quick, setQuick] = useState(false);
   const [open, setOpen] = useState(null); // id
   const [adding, setAdding] = useState(false);
+  const [bulk, setBulk] = useState(false);
 
   if (!list) return <div className="empty"><i className="fa-solid fa-spinner fa-spin" /></div>;
 
@@ -121,6 +122,7 @@ export function CharsSection({ uid, game, mine, roster, save }) {
             <button className={`btn btn-sm ${quick ? 'btn-accent' : ''}`} onClick={() => setQuick(!quick)} title="Нажатие по карточке сразу отмечает «есть / нет»">
               <i className="fa-solid fa-check-double" /> {quick ? 'Готово' : 'Отметить'}
             </button>
+            <button className="btn btn-sm btn-ghost" onClick={() => setBulk(true)} aria-label="Отметить списком" title="Вставить список имён — все отметятся «есть»"><i className="fa-solid fa-list-check" /></button>
             <button className="btn btn-sm btn-ghost" onClick={() => setAdding(true)} aria-label="Свой персонаж" title="Добавить персонажа, которого нет в списке"><i className="fa-solid fa-plus" /></button>
           </span>
         )}
@@ -164,6 +166,8 @@ export function CharsSection({ uid, game, mine, roster, save }) {
       {current && (
         <CharInfoSheet game={game} c={current} mine={mine} roster={roster} save={save} setOwned={setOwned} onClose={() => setOpen(null)} />
       )}
+      {bulk && <BulkSheet list={list} owned={roster.owned || {}} onClose={() => setBulk(false)}
+        onSave={(owned) => save({ owned }).then(() => setBulk(false), reportError)} />}
       {adding && (
         <CustomCharSheet game={game} onClose={() => setAdding(false)}
           onSave={(c) => save({ custom: [...(roster.custom || []), c] }).then(() => { setAdding(false); setOpen(c.id); }, reportError)} />
@@ -247,6 +251,26 @@ function CharInfoSheet({ game, c, mine, roster, save, setOwned, onClose }) {
           {c.own && inPlan && <span className="hint"><i className="fa-solid fa-check" /> Уже в «Развитии»</span>}
           {c.custom && <button className="btn btn-sm" onClick={() => setEditing(true)}><i className="fa-solid fa-pen" /> Изменить</button>}
           {c.custom && <button className="btn btn-sm btn-ghost" onClick={delCustom}><i className="fa-solid fa-trash" /></button>}
+        </div>
+      )}
+    </Sheet>
+  );
+}
+
+// Вставить список имён (например, переписанный со скринов) — все станут «есть».
+function BulkSheet({ list, owned, onClose, onSave }) {
+  const [text, setText] = useState('');
+  const r = markByNames(list, owned, text);
+  return (
+    <Sheet title="Отметить списком" onClose={onClose}
+      footer={<button className="btn btn-accent btn-block" disabled={!r.added.length} onClick={() => onSave(r.owned).then(() => toast(`Отметила: ${r.added.length}`))}>
+        {r.added.length ? `Отметить ${r.added.length}` : 'Некого отмечать'}</button>}>
+      <p className="hint">Имена через строку или запятую, по-русски или по-английски. Кто уже отмечен — останется как есть, со своим уровнем.</p>
+      <textarea className="input" rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder={'Amiya\nExusiai\nSaria'} />
+      {text.trim() && (
+        <div className="hint" style={{ marginTop: 8 }}>
+          <p style={{ margin: 0 }}>Новых: <b>{r.added.length}</b>{r.already.length ? ` · уже есть: ${r.already.length}` : ''}</p>
+          {r.missing.length > 0 && <p className="bad" style={{ margin: '4px 0 0' }}>Не нашла: {r.missing.join(', ')}</p>}
         </div>
       )}
     </Sheet>
