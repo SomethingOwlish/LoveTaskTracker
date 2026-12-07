@@ -272,7 +272,7 @@ export async function deleteReceipt(r) {
 
 export {
   walletBalances, inMonth, byCategory, totals, projectTotals, FEE_CATEGORIES,
-  salaryStarts, periodOf, periodEnd, inPeriod, prevPeriod, nextPeriod, lastPeriods, planProgress,
+  salaryStarts, periodOf, periodEnd, withPlanEnd, staleSalary, inPeriod, prevPeriod, nextPeriod, lastPeriods, planProgress,
 } from './budgetMath';
 
 /* ---------- Настройки бюджета ----------
