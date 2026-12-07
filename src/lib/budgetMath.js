@@ -283,21 +283,45 @@ export function planProgress(planned, actual, base = DEFAULT_BASE, fx = null) {
   return res;
 }
 
-/* ---------- Бюджет месяца: доход − план = остаток ----------
-   txs — операции периода (проведённые и запланированные).
+/* ---------- Бюджет месяца: доход − расходы = остаток ----------
+   txs — операции периода (проведённые и запланированные), limits —
+   { категория: лимит в основной валюте }.
    Доход — пришедший и ожидаемый, за вычетом удержанного налога/комиссии.
-   План — все пункты плана месяца: ещё запланированные и уже проведённые из
-   плана (по сумме плана, planAmount, если провели только остаток), вместе
-   с комиссией. «Отложить» (перевод по плану) — тоже часть плана.
+   Расходы месяца считаются по категориям, каждая — в одну из трёх частей:
+   * planned — категории с пунктами плана (ещё запланированные и уже
+     проведённые; по сумме плана planAmount, если провели только остаток),
+     «Отложить» тоже здесь. Если у категории есть и лимит — берётся больший;
+   * limits — категории только с лимитом: лимит целиком, даже если ещё не
+     потрачен, — это деньги, которые уйдут;
+   * extra — траты в категориях без плана и лимита.
+   Если потратили больше плана/лимита — считается потраченное.
    Всё — в основной валюте. */
-export function monthPlan(txs, base = DEFAULT_BASE, fx = null) {
-  let income = 0; let plan = 0;
+export function monthPlan(txs, base = DEFAULT_BASE, fx = null, limits = {}) {
+  let income = 0;
+  const P = {}; const C = {};
+  const add = (m, c, v) => { m[c] = (m[c] || 0) + v; };
   txs.forEach((t) => {
     const fee = num(t.fee);
-    if (t.type === 'income') income += toBase(num(t.amount) - fee, t, base, fx);
-    else if ((t.type === 'expense' || t.type === 'transfer') && (t.planned || fromPlan(t))) {
-      plan += toBase(num(t.planAmount ?? t.amount) + fee, t, base, fx);
-    }
+    if (t.type === 'income') { income += toBase(num(t.amount) - fee, t, base, fx); return; }
+    if (!(t.planned || fromPlan(t))) return;
+    const cat = t.type === 'transfer' ? 'Перевод' : t.category || 'Другое';
+    add(P, cat, toBase(num(t.planAmount ?? t.amount) + fee, t, base, fx));
+    if (!t.planned) add(C, cat, toBase(num(t.amount) + fee, t, base, fx));
   });
-  return { income: r2(income), plan: r2(plan), left: r2(income - plan) };
+  const S = {};
+  const ordinary = txs
+    .filter((t) => !t.planned && !fromPlan(t))
+    .map((t) => (t.type === 'income' ? { ...t, fee: 0 } : t));
+  byCategory(ordinary, base, fx).forEach((c) => { S[c.cat] = c.sum; });
+  const parts = { planned: 0, limits: 0, extra: 0 };
+  const cats = new Set([...Object.keys(P), ...Object.keys(S), ...Object.keys(limits)]);
+  cats.forEach((c) => {
+    const p = P[c] || 0; const l = num(limits[c]); const spent = (S[c] || 0) + (C[c] || 0);
+    if (p > 0) parts.planned += Math.max(p, l, spent);
+    else if (l > 0) parts.limits += Math.max(l, spent);
+    else parts.extra += spent;
+  });
+  Object.keys(parts).forEach((k) => { parts[k] = r2(parts[k]); });
+  const plan = r2(parts.planned + parts.limits + parts.extra);
+  return { income: r2(income), plan, left: r2(income - plan), parts };
 }

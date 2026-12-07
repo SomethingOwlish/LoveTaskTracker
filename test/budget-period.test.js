@@ -80,7 +80,19 @@ describe('бюджет месяца: доход − план', () => {
       tx({ id: 'sv', type: 'transfer', amount: 7000, planned: true, toWalletId: 'savings' }),
       tx({ id: 'o', type: 'expense', amount: 6000, category: 'Коты' }), // обычная трата — не план
     ], 'RSD');
-    expect(r).toEqual({ income: 320000, plan: 51000, left: 269000 });
+    expect(r).toEqual({ income: 320000, plan: 51000, left: 269000, parts: { planned: 51000, limits: 0, extra: 0 } });
+  });
+  it('лимиты входят целиком, перерасход и траты без плана — по факту', () => {
+    const r = monthPlan([
+      tx({ id: 's', type: 'income', amount: 300000 }),
+      tx({ id: 'q', type: 'expense', amount: 22000, category: 'Коммуналка', planned: true }),
+      tx({ id: 'a', type: 'expense', amount: 48750, category: 'Продукты' }), // из лимита 80 000
+      tx({ id: 'b', type: 'expense', amount: 13060, category: 'Развлечения' }), // перерасход лимита 10 000
+      tx({ id: 'c', type: 'expense', amount: 7644, category: 'Донаты' }), // без плана и лимита
+      tx({ id: 'd', type: 'expense', amount: 500, fee: 100, category: 'Коммуналка' }), // комиссия → «Комиссии»
+    ], 'RSD', null, { Продукты: 80000, Развлечения: 10000, Валя: 26000, Коммуналка: 5000 });
+    expect(r.parts).toEqual({ planned: 22000, limits: 80000 + 13060 + 26000, extra: 7644 + 100 });
+    expect(r.left).toBe(Math.round((300000 - r.plan) * 100) / 100);
   });
 });
 
