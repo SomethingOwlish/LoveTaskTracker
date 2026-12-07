@@ -1629,3 +1629,14 @@ button.food-pantry-q { background: none; border: 0; border-bottom: 1px dashed cu
 .ek-subst b { font-family: 'JetBrains Mono', monospace; font-weight: 400; }
 .ek-subst.crit { color: #ffd88a; }
 .ek-foot { display: flex; justify-content: space-between; gap: 10px; padding: 10px 16px 14px; font-size: 10.5px; color: #8f857a; letter-spacing: .02em; }
+
+/* Сербский: вкладка «Правила» */
+.sr-drill { display: flex; align-items: center; gap: 12px; justify-content: space-between; margin-bottom: 12px; }
+.sr-drill .btn { flex: none; }
+.sr-rules { padding: 4px 8px; }
+.sr-from { margin-top: 2px; }
+/* шесть вкладок: на телефоне — сетка 3×2, чтобы подписи не обрезались */
+@media (max-width: 520px) {
+  .sr-tabs { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .sr-tabs button { padding: 8px 4px; }
+}

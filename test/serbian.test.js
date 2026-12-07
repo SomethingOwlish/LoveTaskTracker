@@ -175,3 +175,30 @@ describe('озвучка и видео', () => {
     expect(embedUrl({ kind: 'video', id: 'abc' })).toContain('youtube-nocookie.com/embed/abc');
   });
 });
+
+describe('правила и смешанная тренировка', () => {
+  const ex = (n) => Array.from({ length: n }, (_, i) => ({ q: `q${i} ___`, a: [`a${i}`] }));
+  const packs = [{ id: 'x', modules: [{ id: 'x-01', lessons: [
+    { id: 'x-01-w1', type: 'words', words: [] },
+    { id: 'x-01-r1', type: 'rule', title: 'Р1', exercises: ex(10) },
+  ] }, { id: 'x-02', lessons: [{ id: 'x-02-r1', type: 'rule', title: 'Р2', exercises: ex(10) }] }] }];
+  it('ruleList собирает только правила', async () => {
+    const { ruleList } = await import('../src/lib/serbian.js');
+    expect(ruleList(packs).map((r) => r.lesson.id)).toEqual(['x-01-r1', 'x-02-r1']);
+  });
+  it('тренировка только из пройденных', async () => {
+    const { buildDrill } = await import('../src/lib/serbian.js');
+    expect(buildDrill(packs, {})).toBe(null);
+    const d = buildDrill(packs, { 'x-01-r1': {} });
+    expect(d.type).toBe('drill');
+    expect(d.exercises.length).toBe(10);
+    expect(d.exercises.every((e) => e.from === 'Р1' && e.rule.id === 'x-01-r1')).toBe(true);
+    const d2 = buildDrill(packs, { 'x-01-r1': {}, 'x-02-r1': {} });
+    expect(d2.exercises.length).toBe(12);
+  });
+  it('баллы за тренировку', async () => {
+    const { lessonPoints, POINTS } = await import('../src/lib/serbian.js');
+    expect(lessonPoints('drill', 0)).toBe(POINTS.drill + POINTS.perfect);
+    expect(lessonPoints('drill', 2)).toBe(POINTS.drill);
+  });
+});

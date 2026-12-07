@@ -27,6 +27,7 @@ export function award(uid, progress, pts, extra = {}) {
   };
   if (extra.lesson) data.done = { [extra.lesson.id]: { at: Date.now(), pts, mistakes: extra.lesson.mistakes ?? 0 } };
   if (extra.video) data.videos = { [extra.video]: Date.now() };
+  if (extra.drill) data.drillDay = next.lastDay;
   if (extra.talk) data.talks = { [extra.talk]: next.lastDay };
   return setDoc(progRef(uid), data, { merge: true }).catch(reportError);
 }

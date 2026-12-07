@@ -140,7 +140,7 @@ export function memoryStats(cards = {}) {
 
 /* ---------- Баллы, серия, цель дня ---------- */
 
-export const POINTS = { words: 30, rule: 50, dialog: 40, video: 10, test: 100, review: 1, perfect: 10, streak: 5 };
+export const POINTS = { words: 30, rule: 50, dialog: 40, drill: 20, video: 10, test: 100, review: 1, perfect: 10, streak: 5 };
 export const DEFAULT_GOAL = 50;
 
 export function dayKeyOf(d = new Date()) {
@@ -175,7 +175,7 @@ export const todayPts = (progress = {}, day = dayKeyOf()) => (progress.today?.da
 
 // Баллы за урок: база + без ошибок.
 export function lessonPoints(type, mistakes) {
-  return (POINTS[type] || 0) + (mistakes === 0 && (type === 'words' || type === 'rule') ? POINTS.perfect : 0);
+  return (POINTS[type] || 0) + (mistakes === 0 && (type === 'words' || type === 'rule' || type === 'drill') ? POINTS.perfect : 0);
 }
 
 /* ---------- Контент ---------- */
@@ -208,6 +208,29 @@ export function lessonState(pack, done = {}) {
 export const nextLesson = (pack, done = {}) => allLessons(pack).find((l) => !done[l.id]) || null;
 
 /* ---------- Сборка упражнений ---------- */
+
+// Все правила паков по порядку: { pack, module, lesson }.
+export function ruleList(packs) {
+  const out = [];
+  for (const pack of packs) for (const m of pack.modules) for (const l of m.lessons) {
+    if (l.type === 'rule') out.push({ pack, module: m, lesson: l });
+  }
+  return out;
+}
+
+// Смешанная тренировка: задания из пройденных правил поровну (при многих правилах — по 3 с каждого).
+export const DRILL_SIZE = 12;
+export function buildDrill(packs, done = {}, rnd = Math.random, size = DRILL_SIZE) {
+  const rules = shuffle(ruleList(packs).filter((r) => done[r.lesson.id]), rnd);
+  if (!rules.length) return null;
+  const per = Math.max(3, Math.ceil(size / rules.length));
+  const picked = [];
+  for (const r of rules) {
+    for (const e of shuffle(r.lesson.exercises, rnd).slice(0, per)) picked.push({ ...e, from: r.lesson.title, rule: r.lesson });
+    if (picked.length >= size) break;
+  }
+  return { id: 'drill', type: 'drill', title: 'Смешанная тренировка', exercises: shuffle(picked, rnd).slice(0, size) };
+}
 
 export function shuffle(arr, rnd = Math.random) {
   const a = [...arr];

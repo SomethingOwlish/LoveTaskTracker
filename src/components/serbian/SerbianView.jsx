@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   indexWords, lessonState, nextLesson, allLessons, schedule, newCard, wordKey, liveStreak, todayPts,
-  DEFAULT_GOAL, POINTS, dueCards, addActivity,
+  DEFAULT_GOAL, POINTS, dueCards, addActivity, ruleList, buildDrill, dayKeyOf, DRILL_SIZE,
 } from '../../lib/serbian';
 import { browserVoice, onVoices, loadAudioIndex } from '../../lib/tts';
 import { subscribeProgress, subscribeCards, award, saveCards, saveSettings } from '../../lib/serbianDb';
@@ -67,12 +67,18 @@ export function SerbianView({ me, users }) {
   if (!packs) return <div className="empty"><i className="fa-solid fa-spinner fa-spin" /> Загружаю уроки…</div>;
 
   const startLesson = (l) => { setLesson({ lesson: l, repeat: !!done[l.id] }); window.scrollTo(0, 0); };
+  // Тренировка: полные баллы раз в день, дальше — как повтор урока.
+  const startDrill = () => {
+    const d = buildDrill(packs, done);
+    if (d) { setLesson({ lesson: d, repeat: progress.drillDay === dayKeyOf() }); window.scrollTo(0, 0); }
+  };
 
   if (lesson) {
     return (
       <LessonScreen lesson={lesson.lesson} pool={lessonPool(pool, lesson.lesson)} repeat={lesson.repeat}
         onExit={() => setLesson(null)}
         onFinish={(res) => {
+          if (lesson.lesson.type === 'drill') return give(res.pts, { drill: true });
           give(res.pts, { lesson: { id: lesson.lesson.id, mistakes: res.mistakes } });
           if (lesson.lesson.type === 'words') {
             const missed = new Set(res.missed || []);
@@ -117,7 +123,7 @@ export function SerbianView({ me, users }) {
       </div>
 
       <Seg value={tab} onChange={setTab} className="sr-tabs" options={[
-        ['path', 'Уроки'], ['review', 'Повтор'], ['dict', 'Словарь'], ['video', 'Видео'], ['talk', 'Вдвоём'],
+        ['path', 'Уроки'], ['grammar', 'Правила'], ['review', 'Повтор'], ['dict', 'Словарь'], ['video', 'Видео'], ['talk', 'Вдвоём'],
       ]} />
 
       <VoiceHint />
@@ -148,6 +154,10 @@ export function SerbianView({ me, users }) {
           {pack.modules.map((m) => <Module key={m.id} m={m} states={states} done={done} nextId={nxt?.id} onOpen={startLesson} />)}
         </>
       )}
+      {tab === 'grammar' && pack && (
+        <Grammar packs={packs} pack={pack} done={done} onPack={setPackId} onOpen={startLesson} onDrill={startDrill}
+          drilledToday={progress.drillDay === dayKeyOf()} />
+      )}
       {tab === 'review' && (
         <>
           <ReviewCard cards={cards} words={words} onStart={() => setReviewing(true)} />
@@ -169,6 +179,57 @@ export function SerbianView({ me, users }) {
 
       {settings && <Settings goal={goal} onGoal={(g) => saveSettings(me.uid, { goal: g })} onClose={() => setSettings(false)} />}
     </div>
+  );
+}
+
+function Grammar({ packs, pack, done, onPack, onOpen, onDrill, drilledToday }) {
+  const all = ruleList(packs);
+  const learned = all.filter((r) => done[r.lesson.id]).length;
+  const rules = all.filter((r) => r.pack.id === pack.id);
+  const packDone = rules.filter((r) => done[r.lesson.id]).length;
+  return (
+    <>
+      <div className="card sr-drill">
+        <div>
+          <b>Смешанная тренировка</b>
+          <div className="hint">
+            {learned
+              ? `${DRILL_SIZE} заданий вперемешку из пройденных правил (${learned} из ${all.length}) · ${drilledToday ? 'сегодня уже было, +5' : `+${POINTS.drill}`}`
+              : 'Откроется, когда пройдёшь хотя бы одно правило'}
+          </div>
+        </div>
+        <button type="button" className="btn btn-accent" disabled={!learned} onClick={onDrill}>
+          <i className="fa-solid fa-dumbbell" /> Начать
+        </button>
+      </div>
+      <div className="chips sr-chips">
+        {packs.map((p) => (
+          <button key={p.id} type="button" className={`pill ${pack.id === p.id ? 'on' : ''}`} onClick={() => onPack(p.id)}>
+            {PACKS.find((x) => x.id === p.id)?.short || p.title}
+          </button>
+        ))}
+      </div>
+      <div className="sr-pack-head">
+        <b>Правила · {pack.title}</b>
+        <span className="hint">{packDone} / {rules.length} пройдено</span>
+      </div>
+      <p className="hint">Нажми на правило: сначала объяснение с примерами, потом упражнения с автопроверкой.</p>
+      <div className="card sr-lessons sr-rules">
+        {rules.map(({ module: m, lesson: l }) => {
+          const ok = !!done[l.id];
+          return (
+            <button key={l.id} type="button" className={`sr-lrow ${ok ? 'done' : ''}`} onClick={() => onOpen(l)}>
+              <span className="sr-ldot">{ok ? <i className="fa-solid fa-check" /> : <i className={TYPE.rule[0]} />}</span>
+              <span className="sr-lmain">
+                <span>{l.title}</span>
+                <span className="hint">{m.title} · {l.exercises.length} заданий</span>
+              </span>
+              <span className="hint">{ok ? 'повторить' : `+${POINTS.rule}`}</span>
+            </button>
+          );
+        })}
+      </div>
+    </>
   );
 }
 
