@@ -2,7 +2,7 @@
 //  • srProgress/{email} — баллы, серия, пройденные уроки, просмотренные видео, свои видео;
 //  • srCards/{email} — интервальное повторение: cards.{ключ слова} = { due, ivl, ease, reps, lapses }.
 import { db } from '../firebase';
-import { doc, onSnapshot, setDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, onSnapshot, setDoc, serverTimestamp, increment } from 'firebase/firestore';
 import { reportError } from './toast';
 import { addActivity } from './serbian';
 
@@ -22,6 +22,8 @@ export function award(uid, progress, pts, extra = {}) {
   const data = {
     uid, points: next.points, streak: next.streak, lastDay: next.lastDay, freezeAt: next.freezeAt ?? null,
     today: next.today, updatedAt: serverTimestamp(),
+    // баллы по дням — игра берёт сумму за неделю (10 баллов = 1 монета)
+    days: { [next.lastDay]: increment(pts) },
   };
   if (extra.lesson) data.done = { [extra.lesson.id]: { at: Date.now(), pts, mistakes: extra.lesson.mistakes ?? 0 } };
   if (extra.video) data.videos = { [extra.video]: Date.now() };

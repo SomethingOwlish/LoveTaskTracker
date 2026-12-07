@@ -329,7 +329,19 @@ function closedBy(tasks, uid, since) {
 
 export const NEW_RULES_WEEK = '2026-11-23'; // с этой недели — только новые правила
 
-export function rewardsFor({ tasks = [], moods = [], media = [], tx = [], steps = [], food = {} }, uid, from) {
+export const SR_POINTS_PER_COIN = 10;
+// Баллы сербского за игровую неделю (srProgress.days; сегодняшние — ещё и в today).
+export function serbianRewards(progress, fromKey) {
+  const days = { ...(progress?.days || {}) };
+  const t = progress?.today;
+  if (t?.day && days[t.day] == null) days[t.day] = t.pts || 0;
+  const points = Object.entries(days)
+    .filter(([d]) => d >= fromKey && daysBetween(fromKey, d) < 7)
+    .reduce((n, [, v]) => n + (Number(v) || 0), 0);
+  return { points, coins: Math.floor(points / SR_POINTS_PER_COIN) };
+}
+
+export function rewardsFor({ tasks = [], moods = [], media = [], tx = [], steps = [], food = {}, serbian = null }, uid, from) {
   const since = from.getTime();
   const fromKey = dayStr(from);
 
@@ -370,9 +382,13 @@ export function rewardsFor({ tasks = [], moods = [], media = [], tx = [], steps 
   // еда: готовка, список на неделю, бюджет покупок, ревизия холодильника
   const foodR = foodRewards(food, uid, since);
 
+  // сербский: 10 баллов за неделю = 1 монета
+  const srR = serbianRewards(serbian, fromKey);
+
   return {
-    coins: taskCoins + moodCoins + mediaCoins + budgetCoins + stepCoinsSum + foodR.coins,
+    coins: taskCoins + moodCoins + mediaCoins + budgetCoins + stepCoinsSum + foodR.coins + srR.coins,
     food: foodR,
+    serbian: srR,
     list,
     tasks: taskCoins,
     mood: { days: moodDays, pairDays, coins: moodCoins },

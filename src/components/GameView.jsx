@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { subscribeProgress } from '../lib/serbianDb';
 import { subscribeUserState, saveGame, saveUserState, subscribeMoods, subscribeMurmur, subscribeSteps } from '../lib/db';
 import { subscribeTxCreatedSince } from '../lib/budget';
 import { subscribeCooksSince, subscribePlan } from '../lib/food';
@@ -354,6 +355,8 @@ export function GameView({ tasks, me, users }) {
   const [media, setMedia] = useState(null);
   const [tx, setTx] = useState(null);
   const [steps, setSteps] = useState(null);
+  const [srProg, setSrProg] = useState(null);
+  useEffect(() => subscribeProgress(me.uid, setSrProg), [me.uid]);
   useEffect(() => subscribeMoods(week, dayStr(new Date(weekStart().getTime() + 6 * 864e5)), setMoods), [week]);
   useEffect(() => subscribeMurmur(setMedia), []);
   useEffect(() => subscribeTxCreatedSince(weekStart(), setTx), [week]);
@@ -362,11 +365,11 @@ export function GameView({ tasks, me, users }) {
   const [foodPlan, setFoodPlan] = useState(undefined);
   useEffect(() => subscribeCooksSince(weekStart(), setCooks), [week]);
   useEffect(() => subscribePlan(week, setFoodPlan), [week]);
-  const sourcesReady = moods !== null && media !== null && tx !== null && steps !== null && cooks !== null && foodPlan !== undefined;
+  const sourcesReady = moods !== null && media !== null && tx !== null && steps !== null && cooks !== null && foodPlan !== undefined && srProg !== null;
 
   const rewards = useMemo(
-    () => rewardsFor({ tasks, moods: moods || [], media: media || [], tx: tx || [], steps: steps || [], food: { cooks: cooks || [], plan: foodPlan || null } }, me.uid, weekStart()),
-    [tasks, moods, media, tx, steps, cooks, foodPlan, me.uid],
+    () => rewardsFor({ tasks, moods: moods || [], media: media || [], tx: tx || [], steps: steps || [], food: { cooks: cooks || [], plan: foodPlan || null }, serbian: srProg }, me.uid, weekStart()),
+    [tasks, moods, media, tx, steps, cooks, foodPlan, srProg, me.uid],
   );
 
   const stored = state?.game;
@@ -704,11 +707,13 @@ export function GameView({ tasks, me, users }) {
           <div className="pm-income"><span><i className="fa-solid fa-wallet" /> Бюджет <span className="dim">· {rewards.budget.days} дн.{rewards.budget.receipts ? `, чеков ${rewards.budget.receipts}` : ''}</span></span><b><i className="fa-solid fa-coins" /> {rewards.budget.coins}</b></div>
           <div className="pm-income"><span><i className="fa-solid fa-bowl-food" /> Еда <span className="dim">· {rewards.food.dishes.length ? `блюд ${rewards.food.dishes.length}` : 'не готовили'}{rewards.food.checkDays ? `, ревизий ${rewards.food.checkDays}` : ''}</span></span><b><i className="fa-solid fa-coins" /> {rewards.food.coins}</b></div>
           <div className="pm-income"><span><i className="fa-solid fa-shoe-prints" /> Шаги <span className="dim">· {rewards.steps.days.length ? rewards.steps.days.map((d) => `${Math.round(d.steps / 100) / 10}к`).join(', ') : 'нет данных'}</span></span><b><i className="fa-solid fa-coins" /> {rewards.steps.coins}</b></div>
+          <div className="pm-income"><span><i className="fa-solid fa-language" /> Сербский <span className="dim">· {rewards.serbian.points ? `${rewards.serbian.points} балл.` : 'не занимались'}</span></span><b><i className="fa-solid fa-coins" /> {rewards.serbian.coins}</b></div>
           <p className="hint">
             Задача — 1 монета, с подзадачами — монета за каждую подзадачу; важная или срочная — ещё +2; закрыта в срок — ещё +1.
             Настроение — 1 за каждый отмеченный день, +1, если отмечена вся неделя, и +2 за день, когда отметились оба.
             Мурмур: фильм — 3, досмотренный сериал — 1, пройденная игра — 10, серия — ½ (за неделю вниз), свой отзыв — ещё +1.
             День, когда что-то внесено в бюджет, — 1; разобранный чек — ещё +1.
+            Сербский: каждые 10 баллов за неделю — 1 монета.
             Шаги за день: от 5 000 — 5 монет, после 10 000 — +1 за каждую тысячу (настройка — Профиль → Шаги с iPhone).
             На старте недели — {startCoinsOf(run)} монет. Каждый новый день: проценты с отложенного (+1 за 10, до +5) и +{DAILY_XP} опыта.
             Всё остальное — особи, опыт, перебросы и лишние вылазки — покупается за монеты.

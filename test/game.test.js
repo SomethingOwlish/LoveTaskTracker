@@ -305,3 +305,16 @@ describe('смена недели', () => {
     expect(economy(old, NONE).coins).toBe(8);
   });
 });
+
+describe('сербский в игре', () => {
+  it('10 баллов за неделю — 1 монета', async () => {
+    const { serbianRewards } = await import('../src/game/engine.js');
+    const prog = { days: { '2026-11-29': 500, '2026-11-30': 37, '2026-12-03': 20 }, today: { day: '2026-12-06', pts: 15 } };
+    expect(serbianRewards(prog, '2026-11-30')).toEqual({ points: 72, coins: 7 });
+    expect(serbianRewards(null, '2026-11-30')).toEqual({ points: 0, coins: 0 });
+    expect(serbianRewards({ days: { '2026-12-07': 9 } }, '2026-11-30').coins).toBe(0);
+    const r = rewardsFor({ serbian: prog }, 'a', new Date(2026, 10, 30));
+    expect(r.serbian.coins).toBe(7);
+    expect(r.coins).toBe(7);
+  });
+});
