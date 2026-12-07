@@ -193,3 +193,42 @@ export async function removeSession(uid, game, session, recent = []) {
   const { pulls, chunks } = await loadGachaLog(uid, game);
   await saveGachaLog(uid, game, pulls.filter((p) => !ids.has(p.i)), chunks, { recent: recent.filter((s) => s.id !== session.id) });
 }
+
+/* ---------------- Enka.Network: билды из игры ---------------- */
+
+// Общий для двоих документ: какие профили Enka смотрим и чей каждый игровой
+// аккаунт. owners: { 'Ник:хэш': email | 'skip' }.
+const ENKA_DOC = () => doc(db, 'gachaEnka', 'shared');
+export function subscribeEnkaLinks(cb) {
+  return onSnapshot(ENKA_DOC(), (s) => cb({ profiles: [], owners: {}, ...(s.exists() ? s.data() : {}) }),
+    (e) => { reportError(e); cb({ profiles: [], owners: {} }); });
+}
+export function saveEnkaLinks(patch) {
+  return setDoc(ENKA_DOC(), { ...patch, updatedAt: serverTimestamp() }, { merge: true });
+}
+
+async function enkaCall(body) {
+  const token = await auth.currentUser?.getIdToken();
+  return fetch('/api/enka', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify(body),
+  });
+}
+async function enkaJson(body) {
+  const r = await enkaCall(body);
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 404) throw new Error('Профиль не найден на Enka — проверь ник');
+  if (!r.ok || j.error) throw new Error(`Enka не ответила (${j.status || r.status})`);
+  return j;
+}
+// Аккаунты профиля: [{ hash, type, uid, region, name, level }]
+export const fetchEnkaHoyos = (user) => enkaJson({ user }).then((j) => j.hoyos || []);
+// Сохранённые билды аккаунта: { avatarId: [build, …] }
+export const fetchEnkaBuilds = (user, hash) => enkaJson({ user, hash }).then((j) => j.builds || {});
+// Картинка через воркер (для сохранения карточки, когда у сайта нет CORS)
+export async function fetchImageBlob(src) {
+  const r = await enkaCall({ img: src });
+  if (!r.ok) throw new Error(`img ${r.status}`);
+  return r.blob();
+}
