@@ -473,7 +473,7 @@ function HistorySheet({ uid, game, pool, onClose }) {
 
 /* =================== Развитие и отряды =================== */
 
-const ENKA_GAMES = ['genshin', 'endfield'];
+const ENKA_GAMES = ['genshin', 'hsr', 'endfield'];
 
 function RosterSection({ uid, game, mine, section, roster, save: saveAll, me, users }) {
   const [edit, setEdit] = useState(null); // персонаж

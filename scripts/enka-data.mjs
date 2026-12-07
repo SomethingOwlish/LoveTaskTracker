@@ -3,7 +3,7 @@
 // сетов артефактов и снаряжения, иконки и порядок талантов.
 // Берётся из открытого репозитория Enka (github.com/EnkaNetwork/API-docs/store)
 // и сжимается до того, что нужно приложению. Запуск: `node scripts/enka-data.mjs`.
-// Пишет src/gacha/enka.json. Перезапускай после патчей: иначе новое оружие и
+// Пишет src/gacha/enka.json (Genshin, Endfield, HSR). Перезапускай после патчей: иначе новое оружие и
 // сеты покажутся без названия (по номеру).
 import { writeFile } from 'node:fs/promises';
 
@@ -71,7 +71,45 @@ async function endfield() {
   return { chars, weapons: weps, items, suits };
 }
 
-const data = { gi: await genshin(), ef: await endfield() };
+async function starRail() {
+  // honker_* в репозитории устарели — берём avatars/weapons/relics/ranks
+  const [avatars, weapons, relics, ranks, hsr] = await Promise.all([
+    get('hsr/avatars.json'), get('hsr/weapons.json'), get('hsr/relics.json'), get('hsr/ranks.json'), get('hsr/hsr.json'),
+  ]);
+  const ru = (hash) => hsr.ru?.[String(hash)] || hsr.en?.[String(hash)] || '';
+  const chars = {};
+  for (const [id, a] of Object.entries(avatars)) {
+    // Эйдолоны дают +уровни навыкам: { номер эйдолона: { 0..3 (база/навык/ульта/талант): +N } }
+    const bonus = {};
+    (a.RankIDList || []).forEach((rid, i) => {
+      for (const [point, add] of Object.entries(ranks[rid]?.SkillAddLevelList || {})) {
+        const slot = Number(point) % 1000 - 1; // …001 базовая, …002 навык, …003 ульта, …004 талант
+        if (String(point).startsWith(id) && slot >= 0 && slot <= 3) (bonus[i + 1] = bonus[i + 1] || {})[slot] = add;
+      }
+    });
+    const skins = {};
+    for (const [sid, s] of Object.entries(a.Skins || {})) if (s.AvatarCutinFrontImgPath) skins[sid] = file(s.AvatarCutinFrontImgPath);
+    chars[id] = {
+      n: ru(a.AvatarName?.Hash), el: a.Element, r: a.Rarity,
+      art: file(a.AvatarCutinFrontImgPath), side: file(a.AvatarSideIconPath),
+      ...(Object.keys(bonus).length ? { bonus } : {}),
+      ...(Object.keys(skins).length ? { skins } : {}),
+    };
+  }
+  const weps = {};
+  for (const [id, w] of Object.entries(weapons)) {
+    // большая картинка конуса весит мегабайты — берём иконку из LightConeIcons
+    weps[id] = { n: ru(w.EquipmentName?.Hash), r: w.Rarity, icon: `hsr/SpriteOutput/ItemIcon/LightConeIcons/${id}` };
+  }
+  const items = {};
+  for (const [id, it] of Object.entries(relics.Items)) items[id] = { icon: file(it.Icon), set: String(it.SetID), r: it.Rarity };
+  const sets = {};
+  for (const [id, s] of Object.entries(relics.Sets)) { const n = ru(s.Name); if (n) sets[id] = n; }
+  return { chars, weapons: weps, items, sets };
+}
+
+const data = { gi: await genshin(), ef: await endfield(), hsr: await starRail() };
 await writeFile(OUT, JSON.stringify(data));
 console.log(`enka.json: GI ${Object.keys(data.gi.chars).length} персонажей, ${Object.keys(data.gi.weapons).length} оружий, ${Object.keys(data.gi.sets).length} сетов; `
-  + `EF ${Object.keys(data.ef.chars).length} персонажей, ${Object.keys(data.ef.weapons).length} оружий, ${Object.keys(data.ef.items).length} предметов`);
+  + `EF ${Object.keys(data.ef.chars).length} персонажей, ${Object.keys(data.ef.weapons).length} оружий, ${Object.keys(data.ef.items).length} предметов; `
+  + `HSR ${Object.keys(data.hsr.chars).length} персонажей, ${Object.keys(data.hsr.weapons).length} конусов, ${Object.keys(data.hsr.sets).length} сетов`);

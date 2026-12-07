@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  listBuilds, fromGenshin, fromEndfield, mergeBuilds, relicSetId, giGearLevel, efGearLevel, gameOfHoyo, ui,
+  listBuilds, fromGenshin, fromEndfield, fromStarRail, hsrGearLevel, mergeBuilds, relicSetId, giGearLevel, efGearLevel, gameOfHoyo, ui,
 } from '../src/lib/enka.js';
 
 const dict = {
@@ -17,6 +17,12 @@ const dict = {
       3: { icon: 'ef/itemicon/c', suit: 'suit_x', r: 5 }, 4: { icon: 'ef/itemicon/d', suit: '', r: 5 },
     },
     suits: { suit_x: { n: 'Вечный ксиранит', icon: 'ef/x' } },
+  },
+  hsr: {
+    chars: { 1501: { n: 'Искра', el: 'Fire', r: 5, art: 'hsr/SpriteOutput/AvatarDrawCard/1501', side: 'hsr/side', bonus: { 3: { 0: 1, 1: 2 }, 5: { 2: 2, 3: 2 } }, skins: { 1150101: 'hsr/skin' } } },
+    weapons: { 23053: { n: 'Зачарованные царством огоньков', r: 5, icon: 'hsr/SpriteOutput/ItemIcon/LightConeIcons/23053' } },
+    items: { 61291: { icon: 'hsr/r1', set: '129', r: 5 }, 61292: { icon: 'hsr/r2', set: '129', r: 5 } },
+    sets: { 129: 'Блистательная чародейка' },
   },
 };
 
@@ -53,8 +59,9 @@ const ardelia = {
 };
 
 describe('Enka: аккаунты и билды', () => {
-  it('типы аккаунтов: Genshin и Endfield, остальное не тащим', () => {
+  it('типы аккаунтов: Genshin, HSR и Endfield, остальное не тащим', () => {
     expect(gameOfHoyo(0)).toBe('genshin');
+    expect(gameOfHoyo(1)).toBe('hsr');
     expect(gameOfHoyo(3)).toBe('endfield');
     expect(gameOfHoyo(2)).toBeNull();
   });
@@ -119,6 +126,45 @@ describe('Enka: Endfield', () => {
     expect(efGearLevel([])).toBe(0);
     expect(efGearLevel([{ r: 3 }, { r: 3 }])).toBe(1);
     expect(efGearLevel([{ r: 5 }])).toBe(2);
+  });
+});
+
+const sparkle = (rank) => ({
+  avatarId: 1501, level: 80, rank, dressedSkinId: 1150101,
+  skillTreeList: [{ pointId: 1501001, level: 6 }, { pointId: 1501002, level: 10 }, { pointId: 1501003, level: 9 }, { pointId: 1501004, level: 8 }, { pointId: 1501007, level: 1 }],
+  equipment: { tid: 23053, rank: 2, level: 80, _flat: { props: [{ type: 'BaseHP', value: 1058.4 }, { type: 'BaseAttack', value: 582.12 }] } },
+  relicList: [
+    { tid: 61292, type: 2, level: 15, _flat: { setID: 129, props: [{ type: 'AttackDelta', value: 352.8 }, { type: 'CriticalChance', value: 0.0842 }, { type: 'CriticalDamage', value: 0.1814 }] } },
+    { tid: 61291, type: 1, level: 15, _flat: { setID: 129, props: [{ type: 'HPDelta', value: 705.6 }, { type: 'SpeedDelta', value: 4.6 }] } },
+  ],
+});
+
+describe('Enka: HSR', () => {
+  it('уровень, эйдолоны, следы с бонусом эйдолонов, скин', () => {
+    const p = fromStarRail('1501', sparkle(3), dict, [{ id: '1501', name: 'Искорка', img: 'cat.png' }]);
+    expect(p.name).toBe('Искорка');
+    expect(p.plan).toMatchObject({ level: 80, cons: 3, talents: [6, 10, 9, 8], weapon: 'Зачарованные царством огоньков S2', stats: null });
+    expect(p.card.talents.map((t) => t.b)).toEqual([1, 2, 0, 0]);
+    expect(p.card.art).toBe('https://enka.network/ui/hsr/skin.png');
+  });
+  it('без эйдолонов — без бонусов; E5 — все', () => {
+    expect(fromStarRail('1501', { ...sparkle(0), rank: undefined }, dict).card.talents.map((t) => t.b)).toEqual([0, 0, 0, 0]);
+    expect(fromStarRail('1501', sparkle(5), dict).card.talents.map((t) => t.b)).toEqual([1, 2, 2, 2]);
+  });
+  it('реликвии по слотам: главный стат первый, проценты из долей, сет', () => {
+    const p = fromStarRail('1501', sparkle(0), dict);
+    expect(p.card.gear.map((g) => g.main)).toEqual([{ l: 'HP', v: '706' }, { l: 'Сила атаки', v: '353' }]);
+    expect(p.card.gear[1].subs).toEqual([{ l: 'Шанс крита', v: '8.4%' }, { l: 'Крит. урон', v: '18.1%' }]);
+    expect(p.card.gear[0].subs).toEqual([{ l: 'Скорость', v: '4.6' }]);
+    expect(p.card.sets).toEqual([{ n: 'Блистательная чародейка', k: 2 }]);
+    expect(p.card.weapon.stats).toEqual([{ l: 'HP', v: '1058' }, { l: 'Сила атаки', v: '582' }]);
+    expect(p.plan.gear).toBe(1); // не все 6 реликвий
+  });
+  it('оценка реликвий с порогами HSR', () => {
+    expect(hsrGearLevel(0, 0)).toBe(0);
+    expect(hsrGearLevel(6, 60)).toBe(2);
+    expect(hsrGearLevel(6, 100)).toBe(3);
+    expect(hsrGearLevel(6, 140)).toBe(4);
   });
 });
 

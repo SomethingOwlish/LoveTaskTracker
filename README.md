@@ -212,7 +212,7 @@ AZURE_SPEECH_KEY=ключ AZURE_SPEECH_REGION=westeurope node scripts/serbian-tt
 
 ### Билды из Enka.Network
 
-«Развитие» → «Подтянуть билды из Enka» (Genshin и Endfield). Ник профиля Enka и «чей аккаунт» хранятся в общем документе `gachaEnka/shared`; загружает билды каждый в своё «Развитие». Запросы к Enka идут через воркер (`/api/enka`, `worker/enka.js`). Аккаунт на Enka должен быть подтверждён и открыт.
+«Развитие» → «Подтянуть билды из Enka» (Genshin, HSR и Endfield; у HSR без итоговых статов — Enka их не отдаёт). Ник профиля Enka и «чей аккаунт» хранятся в общем документе `gachaEnka/shared`; загружает билды каждый в своё «Развитие». Запросы к Enka идут через воркер (`/api/enka`, `worker/enka.js`). Аккаунт на Enka должен быть подтверждён и открыт.
 
 Названия оружия, сетов и снаряжения — в `src/gacha/enka.json`. После патча с новым оружием или сетами:
 
