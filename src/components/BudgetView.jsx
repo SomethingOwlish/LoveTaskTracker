@@ -9,7 +9,7 @@ import {
   addReceipt, loadReceiptImage, deleteReceipt,
   walletBalances, byCategory, totals, projectTotals, catIcon,
   subscribeBudgetSettings, saveBudgetSettings, subscribeRecurring, materializeRecurring,
-  subscribeSalaries, salaryStarts, periodOf, inPeriod, prevPeriod, nextPeriod, planProgress,
+  subscribeSalaries, salaryStarts, periodOf, withPlanEnd, staleSalary, inPeriod, prevPeriod, nextPeriod, planProgress,
   INCOME_CATS, WALLET_ICONS, FEE_CATEGORIES, expenseCats,
 } from '../lib/budget';
 import { limitInBase } from '../lib/budgetPlan';
@@ -82,7 +82,7 @@ export function BudgetView({ me, userOf }) {
   // зарплату с галочкой — и сразу открывается новый месяц.
   const starts = useMemo(() => salaryStarts(salaries), [salaries]);
   const [cursor, setCursor] = useState(null);
-  const period = useMemo(() => periodOf(cursor || new Date(), starts), [cursor, starts]);
+  const period = useMemo(() => withPlanEnd(periodOf(cursor || new Date(), starts), salaries), [cursor, starts, salaries]);
   const goPeriod = (d) => {
     const p = d < 0 ? prevPeriod(period, starts) : nextPeriod(period, starts);
     if (!p) return;
@@ -488,7 +488,15 @@ function Plan({ ctx }) {
             <span className="hint">потрачено {fmtB(p.spent)} из {fmtB(p.plan)} · {used ? 'план исчерпан' : <>осталось <b>{fmtB(p.left)}</b></>}</span>
           </div>
         )}
-        {used ? (
+        {staleSalary(t, ctx.period) ? (
+          <>
+            <div className="hint">Зарплата уже пришла {fmtDate(ctx.period.from)} — эта запись плана лишняя и в итоги месяца не входит.</div>
+            <button className="btn btn-sm" title="Удалить лишнюю запись плана"
+              onClick={() => deleteTx(t, ctx.known).catch((e) => reportError(e))}>
+              <i className="fa-solid fa-xmark" /> Убрать
+            </button>
+          </>
+        ) : used ? (
           <button className="btn btn-sm" title="Всё уже потрачено обычными расходами — план можно закрыть"
             onClick={() => deleteTx(t, ctx.known).catch((e) => reportError(e))}>
             <i className="fa-solid fa-check-double" /> Закрыть план

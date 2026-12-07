@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { salaryStarts, periodOf, inPeriod, prevPeriod, nextPeriod, lastPeriods, planProgress, periodEnd, monthPlan } from '../src/lib/budgetMath';
+import { salaryStarts, periodOf, inPeriod, prevPeriod, nextPeriod, lastPeriods, planProgress, periodEnd, monthPlan, withPlanEnd, staleSalary } from '../src/lib/budgetMath';
 
 const D = (y, m, d, h = 12) => new Date(y, m - 1, d, h);
 const starts = salaryStarts([{ date: D(2026, 10, 25) }, { date: D(2026, 11, 24) }, { date: D(2026, 12, 1), planned: true }]);
@@ -81,5 +81,34 @@ describe('бюджет месяца: доход − план', () => {
       tx({ id: 'o', type: 'expense', amount: 6000, category: 'Коты' }), // обычная трата — не план
     ], 'RSD');
     expect(r).toEqual({ income: 320000, plan: 51000, left: 269000 });
+  });
+});
+
+describe('зарплата пришла не в день регулярного платежа', () => {
+  // зарплата пришла 3 декабря, а регулярные платежи — 1-го числа
+  const Y = (m) => (m === 1 ? 2027 : 2026);
+  const sal = (m, d, planned) => ({ type: 'income', salary: true, planned, date: new Date(Y(m), m - 1, d, 12) });
+  const salaries = [sal(12, 3, false), sal(12, 1, true), sal(1, 1, true)].map((x, i) => ({ ...x, id: 's' + i }));
+  const st = salaryStarts(salaries);
+  const p = withPlanEnd(periodOf(new Date(2026, 11, 7), st), salaries);
+  const pl = (m, d, o = {}) => ({ type: 'expense', planned: true, amount: 100, currency: 'RSD', date: new Date(Y(m), m - 1, d, 12), ...o });
+
+  it('план месяца кончается перед следующей зарплатой по плану', () => {
+    expect(p.planTo).toEqual(new Date(2027, 0, 1));
+    expect(inPeriod(pl(1, 1), p)).toBe(false); // январская квартплата — не в декабрь
+    expect(inPeriod(pl(1, 1, { type: 'income', salary: true }), p)).toBe(false);
+  });
+  it('декабрьские пункты от 1-го (до зарплаты) — в этом месяце', () => {
+    expect(inPeriod(pl(12, 1), p)).toBe(true);
+    expect(inPeriod(pl(12, 1, { type: 'income' }), p)).toBe(true); // зарплата Гуся ещё ждём
+  });
+  it('плановая зарплата от 1-го, когда пришла 3-го, — лишняя и не считается', () => {
+    const t = { ...salaries[1] };
+    expect(staleSalary(t, p)).toBe(true);
+    expect(inPeriod(t, p)).toBe(false);
+  });
+  it('в прошлом (закрытом) месяце просроченное не подтягивается', () => {
+    const closed = { from: new Date(2026, 10, 3), to: new Date(2026, 11, 3), salary: true };
+    expect(inPeriod(pl(11, 1), closed)).toBe(false);
   });
 });

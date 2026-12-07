@@ -203,19 +203,43 @@ export function periodOf(date, starts = []) {
   return { from, to, salary: false };
 }
 
-// Для плана у открытого периода нужен конец — тот же день следующего месяца.
+// Для плана у открытого периода нужен конец: день следующей зарплаты по плану
+// (planTo, см. withPlanEnd), а без неё — тот же день следующего месяца.
 export function periodEnd(p) {
   if (p.to) return p.to;
+  if (p.planTo) return p.planTo;
   const f = p.from;
   const last = new Date(f.getFullYear(), f.getMonth() + 2, 0).getDate();
   return new Date(f.getFullYear(), f.getMonth() + 1, Math.min(f.getDate(), last));
 }
 
+// Зарплата пришла не в тот день, что стоит в регулярных платежах (3-го
+// вместо 1-го), — план текущего месяца должен кончаться перед следующей
+// зарплатой по плану, а не через месяц от фактической: иначе в этот месяц
+// попадают пункты следующего. Плановую зарплату ближе двух недель от начала
+// не берём — это та самая, что уже пришла (просто раньше/позже срока).
+export function withPlanEnd(p, salaries = []) {
+  if (p.to) return p;
+  const min = p.from.getTime() + 14 * 86400000;
+  const next = salaries
+    .filter((x) => x?.planned && x.type !== 'expense')
+    .map((x) => toDate(x.date)).filter((d) => d && d.getTime() >= min)
+    .map(sod).sort((a, b) => a - b)[0];
+  return next ? { ...p, planTo: next } : p;
+}
+
+// Плановая зарплата Совы с датой раньше начала текущего месяца — лишняя:
+// месяц открыла уже пришедшая зарплата.
+export const staleSalary = (t, p) => !!(t.planned && t.salary && t.type === 'income'
+  && !p.to && p.salary && toDate(t.date) < p.from);
+
 // Проведённая операция — в периоде, если с from и до следующей зарплаты;
-// запланированная — до ожидаемого конца периода.
+// запланированная — до ожидаемого конца периода. В текущий (открытый) месяц
+// входят и просроченные пункты плана: их ещё предстоит провести.
 export function inPeriod(t, p) {
   const d = toDate(t.date);
-  if (!d || d < p.from) return false;
+  if (!d) return false;
+  if (d < p.from) return !!(t.planned && !p.to && !staleSalary(t, p));
   const end = t.planned ? periodEnd(p) : p.to;
   return !end || d < end;
 }
