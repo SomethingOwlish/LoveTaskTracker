@@ -53,4 +53,16 @@ describe('план по категориям', () => {
   it('перерасход не уходит в минус', () => {
     expect(planProgress([plan('a', 1000, 25)], [spend(5000)], 'RSD').a).toEqual({ plan: 1000, spent: 1000, left: 0 });
   });
+  it('проведённый план не съедает соседний план той же категории', () => {
+    // квартплата проведена, доплата за квартплату ещё впереди — её нужно учесть целиком
+    const done = { ...spend(22000, 'Коммуналка'), id: 'rec_utilities_2026-11-25', recurringId: 'utilities' };
+    const doneManual = { ...spend(3000, 'Коммуналка'), id: 'x1', fromPlan: true };
+    const r = planProgress([plan('plan_utilities_extra', 12000, 28, 'Коммуналка')], [done, doneManual], 'RSD');
+    expect(r.plan_utilities_extra).toEqual({ plan: 12000, spent: 0, left: 12000 });
+  });
+  it('налог, удержанный с дохода, не гасит план «Налоги»', () => {
+    const salary = { type: 'income', planned: false, amount: 300000, fee: 30000, feeCategory: 'Налоги', currency: 'RSD' };
+    const r = planProgress([plan('t', 48600, 28, 'Налоги')], [salary], 'RSD');
+    expect(r.t.left).toBe(48600);
+  });
 });

@@ -153,6 +153,8 @@ function txData(d) {
     toAmount: d.type === 'transfer' && d.toAmount != null && d.toAmount !== '' ? Math.round(Number(d.toAmount) * 100) / 100 : null,
     toCurrency: d.type === 'transfer' ? d.toCurrency || null : null,
     recurringId: d.recurringId || null,
+    // проведена из плана — её сумма не вычитается из других планов (planProgress)
+    fromPlan: !!d.fromPlan,
     walletId: d.walletId || null,
     toWalletId: d.type === 'transfer' ? d.toWalletId || null : null,
     category: d.type === 'transfer' ? 'Перевод' : d.category || 'Другое',
@@ -193,7 +195,12 @@ function applyEffects(batch, next, prev, known) {
 export async function saveTx(prev, d, authorUid, known) {
   const batch = writeBatch(db);
   const ref = prev ? doc(txCol, prev.id) : doc(txCol);
-  const data = txData(d);
+  // форма не знает про связь с планом — сохраняем её при правке
+  const data = txData({
+    ...d,
+    recurringId: d.recurringId ?? prev?.recurringId,
+    fromPlan: d.fromPlan ?? (prev?.fromPlan || (prev?.planned && !d.planned)),
+  });
   if (prev) batch.update(ref, { ...data, updatedAt: serverTimestamp() });
   else batch.set(ref, { ...data, authorUid, createdAt: serverTimestamp() });
   applyEffects(batch, data, prev, known);
@@ -217,7 +224,7 @@ export async function deleteTx(tx, known) {
 // плану уже частично потратили (см. planProgress), проводим только остаток.
 export async function commitPlanned(tx, known, amount) {
   const batch = writeBatch(db);
-  const patch = { planned: false, date: Timestamp.now() };
+  const patch = { planned: false, fromPlan: true, date: Timestamp.now() };
   if (amount != null && amount > 0 && Math.abs(amount - tx.amount) > 0.004) {
     patch.amount = Math.round(amount * 100) / 100;
     patch.items = [];

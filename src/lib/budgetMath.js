@@ -234,10 +234,18 @@ export function lastPeriods(n, starts, now = new Date()) {
    Запланированный расход — это «конверт» на категорию: обычные траты в той же
    категории за период вычитаются из него. Несколько планов одной категории
    расходуются по очереди (по дате). Всё — в основной валюте.
+   В «конверт» идут только обычные траты: уже проведённый план (он сам был
+   конвертом) не должен съедать соседние планы той же категории, а налог,
+   удержанный с дохода, уже уменьшил сам доход и не гасит план «Налоги».
    Возвращает { [id]: { plan, spent, left } }. */
+export const fromPlan = (t) => !!(t.fromPlan || t.recurringId || /^(plan|rec)_/.test(t.id || ''));
+
 export function planProgress(planned, actual, base = DEFAULT_BASE, fx = null) {
   const pool = {};
-  byCategory(actual.filter((t) => !t.planned), base, fx).forEach((c) => { pool[c.cat] = c.sum; });
+  const ordinary = actual
+    .filter((t) => !t.planned && !fromPlan(t))
+    .map((t) => (t.type === 'income' ? { ...t, fee: 0 } : t));
+  byCategory(ordinary, base, fx).forEach((c) => { pool[c.cat] = c.sum; });
   const res = {};
   [...planned]
     .filter((t) => t.planned && t.type === 'expense')
