@@ -75,7 +75,7 @@ function statsFor(tasks, uid) {
   return { open, doneToday, doneWeek };
 }
 
-export function ProfileView({ tasks, me, users, theme, setTheme, accent, setAccent, projectColors, setProjectColor, pushPrefs, calendarProjects = [], setCalendarProjects, onOpenGacha }) {
+export function ProfileView({ tasks, me, users, theme, setTheme, accent, setAccent, projectColors, setProjectColor, pushPrefs, calendarProjects = [], setCalendarProjects, onOpenGacha, onOpenSerbian }) {
   const [view, setView] = useState(me.uid); // чьи смотрим
   const who = users.find((u) => u.uid === view) || me;
   const s = statsFor(tasks, view);
@@ -120,6 +120,14 @@ export function ProfileView({ tasks, me, users, theme, setTheme, accent, setAcce
         <button type="button" className="card profile-link" onClick={onOpenGacha}>
           <i className="fa-solid fa-star" />
           <span><b>Гача</b><span className="dim">крутки, гаранты, план развития и отряды</span></span>
+          <i className="fa-solid fa-chevron-right dim" />
+        </button>
+      )}
+
+      {view === me.uid && onOpenSerbian && (
+        <button type="button" className="card profile-link" onClick={onOpenSerbian}>
+          <i className="fa-solid fa-language" />
+          <span><b>Сербский</b><span className="dim">уроки, повторение слов, правила, диалоги и видео</span></span>
           <i className="fa-solid fa-chevron-right dim" />
         </button>
       )}
