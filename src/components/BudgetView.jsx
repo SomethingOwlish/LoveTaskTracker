@@ -15,7 +15,7 @@ import {
 import { limitInBase } from '../lib/budgetPlan';
 import { subscribeRates } from '../lib/fx';
 import { CURRENCIES, CURRENCY_CODES, DEFAULT_BASE, fmtCur, curOf, convert, fxRate, normCode } from '../lib/currency';
-import { convertInput, inputOf, monthPlan } from '../lib/budgetMath';
+import { convertInput, inputOf, monthPlan, planInput, partValue, reducePlan } from '../lib/budgetMath';
 import { RecurringList, LimitsSheet, MonthsChart, ImportPlanSheet } from './BudgetExtras';
 import { USERS } from '../config';
 import { Wishlist } from './Wishlist';
@@ -111,7 +111,10 @@ export function BudgetView({ me, userOf }) {
 
   const activeWallets = wallets.filter((w) => !w.archived);
   const balances = useMemo(() => walletBalances(wallets), [wallets]);
-  const known = useMemo(() => ({ wallets: new Set(wallets.map((w) => w.id)), projects: new Set(projects.map((p) => p.id)) }), [wallets, projects]);
+  const known = useMemo(() => ({ wallets: new Set(wallets.map((w) => w.id)), projects: new Set(projects.map((p) => p.id)),
+    // ожидаемые доходы — из них вычитаются пришедшие части (аванс)
+    plans: planned.filter((t) => t.type === 'income'), fx,
+  }), [wallets, projects, planned, fx]);
   const newReceipts = receipts.filter((r) => r.status !== 'parsed');
 
   const ctx = {
@@ -467,6 +470,12 @@ function Operations({ ctx }) {
 }
 
 /* ---------- План ---------- */
+// Форма дохода для части ожидаемого (аванса): всё из плана, кроме суммы
+const partInitial = (t) => ({
+  type: 'income', partOf: t.id, walletId: t.walletId, category: t.category, projectId: t.projectId,
+  note: `${t.note || t.category} (часть)`, qrCurrency: planInput(t).currency, salary: !!t.salary, feeCategory: t.feeCategory,
+});
+
 function Plan({ ctx }) {
   const now = new Date();
   const planned = ctx.txs.filter((t) => t.planned);
@@ -480,6 +489,8 @@ function Plan({ ctx }) {
     // остаток в валюте операции (план считается в основной)
     const leftCur = p && p.spent > 0 ? Math.round(convert(p.left, BASE, cur, ctx.fx) * 100) / 100 : null;
     const used = p && p.left <= 0.004;
+    const wait = t.type === 'income' ? planInput(t) : null;
+    const got = wait ? Number(t.received) || 0 : 0;
     return (
       <div key={t.id} className="plan-row">
         <TxRow tx={t} ctx={ctx} showDate />
@@ -487,6 +498,12 @@ function Plan({ ctx }) {
           <div className="plan-progress">
             <span className="cat-track"><span style={{ width: `${Math.min(100, (p.spent / p.plan) * 100)}%` }} /></span>
             <span className="hint">потрачено {fmtB(p.spent)} из {fmtB(p.plan)} · {used ? 'план исчерпан' : <>осталось <b>{fmtB(p.left)}</b></>}</span>
+          </div>
+        )}
+        {got > 0 && (
+          <div className="plan-progress">
+            <span className="cat-track"><span style={{ width: `${Math.min(100, (got / (got + wait.amount)) * 100)}%` }} /></span>
+            <span className="hint">пришло {fmtCur(got, wait.currency)} из {fmtCur(got + wait.amount, wait.currency)} · ждём ещё <b>{fmtCur(wait.amount, wait.currency)}</b></span>
           </div>
         )}
         {staleSalary(t, ctx.period) ? (
@@ -502,6 +519,15 @@ function Plan({ ctx }) {
             onClick={() => deleteTx(t, ctx.known).catch((e) => reportError(e))}>
             <i className="fa-solid fa-check-double" /> Закрыть план
           </button>
+        ) : t.type === 'income' ? (
+          <div className="plan-btns">
+            <button className="btn btn-sm" title="Аванс или другая часть — вычтется из ожидаемой суммы" onClick={() => ctx.openTx(null, partInitial(t))}>
+              <i className="fa-solid fa-minus" /> Пришла часть
+            </button>
+            <button className="btn btn-sm btn-accent" title="Провести сегодняшним числом" onClick={() => commitPlanned(t, ctx.known).catch((e) => reportError(e))}>
+              <i className="fa-solid fa-check" /> {got > 0 ? 'Пришёл остаток' : 'Пришло всё'}
+            </button>
+          </div>
         ) : (
           <button className="btn btn-sm btn-accent" title="Провести сегодняшним числом"
             onClick={() => commitPlanned(t, ctx.known, leftCur).catch((e) => reportError(e))}>
@@ -716,6 +742,7 @@ function TxSheet({ ctx, tx, initial = {}, onClose }) {
   const [date, setDate] = useState(dayKey(src.date ? (toDate(src.date) || new Date(src.date)) : new Date()));
   const [planned, setPlanned] = useState(!!src.planned);
   const [salary, setSalary] = useState(!!src.salary);
+  const [partOf, setPartOf] = useState(src.partOf || null);
   const [projectId, setProjectId] = useState(src.projectId || null);
   const [receiptId, setReceiptId] = useState(src.receiptId || null);
   const [items, setItems] = useState(() => srcIn.items.map((x) => ({ ...x, amountStr: String(x.amount) })));
@@ -773,6 +800,17 @@ function TxSheet({ ctx, tx, initial = {}, onClose }) {
     && (type === 'transfer' || (!!inCur && (!foreign || rate > 0)))
     && (type !== 'transfer' || (walletId && toWalletId && walletId !== toWalletId && (!crossCur || (Number.isFinite(toNum) && toNum > 0))));
 
+  // «часть ожидаемого»: сколько останется ждать после сохранения
+  const plans = type === 'income' && !planned ? ctx.known.plans.filter((p) => p.id !== tx?.id) : [];
+  const partPlan = plans.find((p) => p.id === partOf);
+  const partLeft = (() => {
+    if (!partPlan || !canSave) return null;
+    const back = tx?.partOf === partPlan.id ? { ...partPlan, ...reducePlan(partPlan, -(tx.partAmount || 0)) } : partPlan;
+    const v = partValue(back, { origCurrency: foreign ? inCur : null, origAmount: sum, amount: sum * rate, currency: acct }, ctx.fx);
+    const { amount: was, currency: cur } = planInput(back);
+    return { left: was - v, cur };
+  })();
+
   const save = () => {
     if (!canSave) return;
     const [y, m, d] = date.split('-').map(Number);
@@ -787,6 +825,7 @@ function TxSheet({ ctx, tx, initial = {}, onClose }) {
       toAmount: crossCur ? toNum : null, toCurrency,
       walletId, toWalletId, category: category || cats[cats.length - 1].id, note: note.trim(),
       date: when, planned, projectId, receiptId, salary: type === 'income' && salary,
+      partOf: type === 'income' && !planned ? partOf : null,
     }, ctx.me.uid, ctx.known).catch((e) => reportError(e, 'Не сохранилось'));
     onClose();
   };
@@ -809,6 +848,29 @@ function TxSheet({ ctx, tx, initial = {}, onClose }) {
         <input className="input money-input" inputMode="decimal" value={amount} placeholder={`0 ${sym}`} autoFocus={!tx && amount === ''}
           onChange={(e) => setAmount(e.target.value)} />
       </div>
+
+      {plans.length > 0 && (
+        <div className="field">
+          <label>Это часть ожидаемого дохода?</label>
+          <div className="chips">
+            <button type="button" className={`chip pick ${!partPlan ? 'on' : ''}`} onClick={() => setPartOf(null)}>нет</button>
+            {[...plans].sort((a, b) => toDate(a.date) - toDate(b.date)).map((p) => {
+              const i = planInput(p);
+              return (
+                <button key={p.id} type="button" className={`chip pick ${partOf === p.id ? 'on' : ''}`}
+                  onClick={() => { setPartOf(p.id); if (!category) setCategory(p.category); if (!tx && p.salary) setSalary(true); }}>
+                  {p.note || p.category} · {fmtDate(toDate(p.date))} · {fmtCur(i.amount, i.currency)}
+                </button>
+              );
+            })}
+          </div>
+          {partLeft && (
+            <div className="hint">{partLeft.left > 0.004
+              ? <>Останется ждать: <b>{fmtCur(partLeft.left, partLeft.cur)}</b></>
+              : 'Пришло всё — пункт плана закроется.'}</div>
+          )}
+        </div>
+      )}
 
       <div className="field">
         <label>{type === 'transfer' ? 'Откуда' : type === 'income' ? 'Куда пришло' : 'Откуда'}</label>

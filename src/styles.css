@@ -756,6 +756,7 @@ input[type='datetime-local']::-webkit-calendar-picker-indicator {
 .plan-row { margin-bottom: 8px; display: flex; flex-direction: column; gap: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
 .plan-row .tx-row { border-bottom: 0; }
 .plan-row > .btn { margin: 0 12px 10px; align-self: flex-end; }
+.plan-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 0 12px 10px; }
 .plan-progress { display: flex; flex-direction: column; gap: 4px; padding: 0 12px; }
 .plan-progress .hint { margin: 0; }
 .project-card { width: 100%; text-align: left; display: block; color: var(--text); font-family: inherit; }
