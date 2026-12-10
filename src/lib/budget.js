@@ -5,7 +5,7 @@ import {
 } from 'firebase/firestore';
 import { USERS } from '../config';
 import { tsMs } from './util';
-import { effectDiff, nextOccurrence } from './budgetMath';
+import { effectDiff, nextOccurrence, partEffects } from './budgetMath';
 import { DEFAULT_BASE } from './currency';
 import { reportError, toastError } from './toast';
 
@@ -17,7 +17,9 @@ import { reportError, toastError } from './toast';
    budgetTx/{id}       { type: income|expense|transfer, amount, currency, walletId|null, toWalletId?,
                          origCurrency?, origAmount?, origFee?, rate?  — если ввели в другой валюте,
                          category, note, date, planned, projectId|null, receiptId|null,
-                         items: [{id,title,amount,category}], authorUid, createdAt }
+                         items: [{id,title,amount,category}], authorUid, createdAt,
+                         received?  — у ожидаемого дохода: сколько уже пришло частями,
+                         partOf?, partAmount?, partSalary? — у пришедшей части (partEffects) }
    budgetProjects/{id} { name, note, color, target, income, expense, archived, createdAt }
    receipts/{id}       { status: new|parsed, thumb, qr: {sum,date,raw}|null, txId|null, authorUid, createdAt }
    receiptImages/{id}  { data }  — полное фото отдельно, чтобы список чеков грузился быстро */
@@ -194,6 +196,16 @@ function applyEffects(batch, next, prev, known) {
   });
 }
 
+// Пришедшие части уменьшают ожидаемый доход (known.plans), удалённые — возвращают.
+function applyParts(batch, next, prev, known) {
+  const { patches, part } = partEffects(next, prev, known.plans, known.fx);
+  Object.entries(patches).forEach(([id, patch]) => {
+    if (patch) batch.update(doc(txCol, id), patch);
+    else batch.delete(doc(txCol, id));
+  });
+  return part;
+}
+
 export async function saveTx(prev, d, authorUid, known) {
   const batch = writeBatch(db);
   const ref = prev ? doc(txCol, prev.id) : doc(txCol);
@@ -204,6 +216,7 @@ export async function saveTx(prev, d, authorUid, known) {
     planAmount: d.planAmount ?? prev?.planAmount,
     fromPlan: d.fromPlan ?? (prev?.fromPlan || (prev?.planned && !d.planned)),
   });
+  if (d.partOf || prev?.partOf) Object.assign(data, applyParts(batch, { ...data, partOf: d.partOf }, prev, known));
   if (prev) batch.update(ref, { ...data, updatedAt: serverTimestamp() });
   else batch.set(ref, { ...data, authorUid, createdAt: serverTimestamp() });
   applyEffects(batch, data, prev, known);
@@ -219,6 +232,7 @@ export async function deleteTx(tx, known) {
   const batch = writeBatch(db);
   batch.delete(doc(txCol, tx.id));
   applyEffects(batch, null, tx, known);
+  if (tx.partOf) applyParts(batch, null, tx, known);
   if (tx.receiptId) batch.update(doc(receiptsCol, tx.receiptId), { status: 'new', txId: null });
   return batch.commit();
 }

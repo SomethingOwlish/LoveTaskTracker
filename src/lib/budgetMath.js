@@ -101,6 +101,72 @@ export function inputOf(t) {
   };
 }
 
+/* ---------- Ожидаемый доход по частям (аванс + остаток) ----------
+   Пришедшая часть — обычный доход с partOf = id ожидаемого. Сам ожидаемый
+   уменьшается на неё и хранит received — сколько уже пришло (в валюте ввода
+   плана). Остаток лежит прямо в плане, а не считается по операциям: аванс и
+   остаток могут попасть в разные бюджетные месяцы. */
+export const planInput = (plan) => {
+  const i = inputOf(plan);
+  return { amount: num(i.amount), currency: i.origCurrency || plan.currency || DEFAULT_BASE };
+};
+
+// Сколько часть составляет в валюте ввода плана
+export function partValue(plan, part, fx = null) {
+  const { currency } = planInput(plan);
+  if (part.origCurrency === currency) return r2(num(part.origAmount));
+  const cur = part.currency || DEFAULT_BASE;
+  if (cur === currency) return r2(num(part.amount));
+  if (cur === (plan.currency || DEFAULT_BASE) && plan.rate > 0) return r2(num(part.amount) / plan.rate);
+  return r2(convert(num(part.amount), cur, currency, fx));
+}
+
+// Поля плана после прихода части (delta < 0 — вернуть); null — пришло всё.
+export function reducePlan(plan, delta) {
+  const was = planInput(plan).amount;
+  const left = r2(was - delta);
+  if (!(left > 0.004)) return null;
+  const k = was > 0 ? left / was : 1;
+  const foreign = !!(plan.origCurrency && plan.rate > 0);
+  return {
+    amount: foreign ? r2(left * plan.rate) : left,
+    fee: r2(num(plan.fee) * k),
+    origAmount: foreign ? left : null,
+    origFee: foreign && plan.origFee ? r2(num(plan.origFee) * k) : null,
+    received: Math.max(0, r2(num(plan.received) + delta)),
+  };
+}
+
+// Как сохранение/удаление части меняет ожидаемые доходы (plans — ещё ждём).
+// patches: { planId: поля | null (план закрыт, удалить) }; part — поля связи
+// для самой операции. План, закрытый раньше, обратно не восстанавливается.
+export function partEffects(next, prev, plans = [], fx = null) {
+  const patches = {};
+  const live = (id) => {
+    const p = plans.find((x) => x.id === id);
+    return p && { ...p, ...patches[id] };
+  };
+  const part = { partOf: null, partAmount: null, partSalary: false };
+  const old = prev?.partOf && live(prev.partOf);
+  if (old) {
+    patches[old.id] = { ...reducePlan(old, -num(prev.partAmount)), ...(prev.partSalary ? { salary: true } : {}) };
+  }
+  if (next?.partOf && next.type === 'income' && !next.planned) {
+    const plan = live(next.partOf);
+    if (plan) {
+      part.partOf = plan.id;
+      part.partAmount = partValue(plan, next, fx);
+      // новый месяц открыла эта часть — остаток его второй раз не начинает
+      part.partSalary = !!(next.salary && plan.salary);
+      const patch = reducePlan(plan, part.partAmount);
+      patches[plan.id] = patch && { ...patches[plan.id], ...patch, ...(part.partSalary ? { salary: false } : {}) };
+    } else if (prev?.partOf === next.partOf) {
+      Object.assign(part, { partOf: prev.partOf, partAmount: prev.partAmount ?? null, partSalary: !!prev.partSalary });
+    }
+  }
+  return { patches, part };
+}
+
 /* ---------- Подсчёты ---------- */
 export function walletBalances(wallets) {
   const bal = {};
