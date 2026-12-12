@@ -133,6 +133,8 @@ export const PACK_MIX = { common: 18, rare: 9, very_rare: 3 };
 export const REROLL_COST = 1;
 export const XP_BUY = { cost: 4, xp: 4 };
 export const DAILY_XP = 2;
+export const DAILY_COINS = 10; // каждый день недели, включая первый и сегодняшний
+export const RAID_XP = 3;      // опыт за каждую вылазку, и бесплатную, и платную
 export const INTEREST_STEP = 10;  // +1 монета за каждые 10 отложенных
 export const INTEREST_MAX = 5;
 export const WEEKEND_STAR3 = 0.3; // шанс места лавки в выходные стать ★3
@@ -166,9 +168,10 @@ export const oddsFor = (level) => ODDS[Math.min(level, ODDS.length) - 1];
 // проданная особь возвращает всё, что в неё вложено
 export const unitCost = (u) => RARITY[BY_ID[u.s].rar].cost * 3 ** (u.st - 1);
 
-// Картинка и имя формы: форм три, после ★3 особь «пробуждается».
-export const imgOf = (sp, st) => sp.img[Math.min(st, 3) - 1];
-export const formOf = (sp, st) => (st <= 3 ? sp.forms[st - 1] : `${sp.forms[2]}, пробуждение ${st - 3}`);
+// Картинка и имя формы: у каждой звезды своя. Картинки лежат в самом
+// приложении (public/game, scripts/fetch-poslemirye-images.py) — 240×240 WebP.
+export const imgOf = (sp, st) => `/game/${sp.id}_${Math.min(Math.max(st, 1), MAX_STARS)}.webp`;
+export const formOf = (sp, st) => sp.forms[Math.min(Math.max(st, 1), sp.forms.length) - 1];
 export const statsOf = (sp, st) => {
   const m = RARITY[sp.rar].mult;
   const [atk, def, hp, spd] = sp.s[st - 1];
@@ -439,11 +442,19 @@ export function repack(run, uid) {
   return { run: { ...run, packRolls: n, pack: makePack(`${uid}|${run.week}|pack${n}`, giantOf(run.week)), shop: null } };
 }
 
+// Дневные монеты: по DAILY_COINS за каждый день недели по lastTick включительно.
+// Считаются из дат, а не хранятся — поэтому достаются и уже идущей неделе.
+export const dailyCoinsOf = (run) => {
+  const days = run.week && run.lastTick ? daysBetween(run.week, run.lastTick) + 1 : 1;
+  return DAILY_COINS * Math.max(1, Math.min(7, days));
+};
+export const raidXpOf = (run) => RAID_XP * (run.fights || []).length;
+
 export function economy(run, rewards) {
-  const xp = (run.xpBought || 0) + (run.xpDaily || 0);
+  const xp = (run.xpBought || 0) + (run.xpDaily || 0) + raidXpOf(run);
   const level = levelOf(xp);
   return {
-    coins: startCoinsOf(run) + rewards.coins + (run.interest || 0) - (run.spent || 0),
+    coins: startCoinsOf(run) + dailyCoinsOf(run) + rewards.coins + (run.interest || 0) - (run.spent || 0),
     xp, level, slots: teamSize(level), next: nextLevelXp(xp),
   };
 }
@@ -454,10 +465,12 @@ const allUnits = (run) => [...run.front, ...run.back, ...run.bench].filter(Boole
 export function tick(run, rewards, today) {
   const days = daysBetween(run.lastTick || today, today);
   if (days <= 0) return run;
+  const start = run.lastTick || today;
   let next = { ...run };
   for (let i = 0; i < days; i++) {
-    const coins = economy(next, rewards).coins;
-    next = { ...next, interest: (next.interest || 0) + interestFor(coins), xpDaily: (next.xpDaily || 0) + DAILY_XP };
+    const coins = economy(next, rewards).coins; // проценты — с того, что было на конец дня
+    const [y, m, d] = start.split('-').map(Number);
+    next = { ...next, interest: (next.interest || 0) + interestFor(coins), xpDaily: (next.xpDaily || 0) + DAILY_XP, lastTick: dayStr(new Date(y, m - 1, d + i + 1)) };
   }
   return { ...next, lastTick: today };
 }
