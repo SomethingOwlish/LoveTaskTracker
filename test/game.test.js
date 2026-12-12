@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import {
   SPECIES, BY_ID, GIANTS, RARITY, newRun, economy, rewardsFor, taskReward, ensureShop, buy, sell, move, mergeAll,
-  simulateRaid, giantOf, levelOf, teamSize, tick, START_COINS, BENCH_SIZE, BACK_SIZE, MAX_TEAM, reroll, bonds,
-  fightCost, makePack, repack, rollShop, statsOf, placeOf, fits, normalizeRun, PACK_SIZE,
+  simulateRaid, giantOf, levelOf, teamSize, tick, START_COINS, DAILY_COINS, RAID_XP, DAILY_XP, BENCH_SIZE, BACK_SIZE, MAX_TEAM, reroll, bonds,
+  fightCost, makePack, repack, rollShop, statsOf, placeOf, fits, normalizeRun, PACK_SIZE, imgOf, formOf,
 } from '../src/game/engine.js';
+import { existsSync } from 'node:fs';
 
 const NONE = { coins: 0 };
 const common = SPECIES.find((s) => s.rar === 'common').id;
@@ -109,9 +110,9 @@ describe('уровень и проценты', () => {
   });
   it('новый день: проценты с накоплений и опыт за каждый прошедший день', () => {
     const run = newRun('2026-11-16', '2026-11-16');
-    const rich = { coins: 43 } // 5 стартовых + 43 = 48 → +4, затем 52 → +5;
+    const rich = { coins: 23 } // 5 стартовых + 10 за день + 23 = 38 → +3, затем +10 за день → 51 → +5;
     const next = tick(run, rich, '2026-11-18');
-    expect(next.interest).toBe(4 + 5);
+    expect(next.interest).toBe(3 + 5);
     expect(next.xpDaily).toBe(4);
     expect(tick(next, rich, '2026-11-18')).toBe(next);
   });
@@ -189,7 +190,7 @@ describe('слияние и расстановка', () => {
     run = buy(run, economy(run, NONE), 0).run;
     run = buy(run, economy(run, NONE), 1).run;
     expect(run.front[0]).toMatchObject({ u: 'f', st: 2 });
-    expect(economy(run, NONE).coins).toBe(START_COINS - 2);
+    expect(economy(run, NONE).coins).toBe(START_COINS + DAILY_COINS - 2);
   });
   it('звёзды растут до ★6', () => {
     const run = newRun('w');
@@ -294,15 +295,32 @@ describe('смена недели', () => {
   });
   it('новый ран начинает с нуля, без денег прошлой недели', () => {
     const run = newRun('2026-11-23', '2026-11-23', 'me');
-    expect(economy(run, NONE).coins).toBe(START_COINS);
+    expect(economy(run, NONE).coins).toBe(START_COINS + DAILY_COINS);
     expect(run.spent).toBe(0);
     expect(run.interest).toBe(0);
   });
   it('старт — 5 монет; ран, начатый до смены, остаётся с 8', () => {
     expect(START_COINS).toBe(5);
-    expect(economy(newRun('2026-11-23'), NONE).coins).toBe(5);
+    expect(economy(newRun('2026-11-23'), NONE).coins).toBe(5 + DAILY_COINS);
     const { startCoins, ...old } = newRun('2026-11-16');
-    expect(economy(old, NONE).coins).toBe(8);
+    expect(economy(old, NONE).coins).toBe(8 + DAILY_COINS);
+  });
+  it('10 монет за каждый день недели — и уже идущей неделе тоже', () => {
+    expect(DAILY_COINS).toBe(10);
+    const sat = { ...newRun('2026-12-07', '2026-12-07'), lastTick: '2026-12-12' };
+    expect(economy(sat, NONE).coins).toBe(START_COINS + 6 * DAILY_COINS);
+    const late = { ...newRun('2026-12-07', '2026-12-07'), lastTick: '2026-12-20' };
+    expect(economy(late, NONE).coins).toBe(START_COINS + 7 * DAILY_COINS);
+    const wed = tick(newRun('2026-12-07', '2026-12-07'), NONE, '2026-12-09');
+    expect(wed.interest).toBe(1 + 2); // 15 к концу пн → +1, 26 к концу вт → +2
+    expect(economy(wed, NONE).coins).toBe(START_COINS + 3 * DAILY_COINS + 3);
+  });
+  it('каждая вылазка даёт опыт', () => {
+    const run = newRun('2026-12-07', '2026-12-07');
+    const base = economy(run, NONE).xp;
+    const fought = { ...run, fights: [{ day: '2026-12-07' }, { day: '2026-12-07' }] };
+    expect(economy(fought, NONE).xp).toBe(base + 2 * RAID_XP);
+    expect(economy(tick(fought, NONE, '2026-12-08'), NONE).xp).toBe(base + 2 * RAID_XP + DAILY_XP);
   });
 });
 
@@ -316,5 +334,17 @@ describe('сербский в игре', () => {
     const r = rewardsFor({ serbian: prog }, 'a', new Date(2026, 10, 30));
     expect(r.serbian.coins).toBe(7);
     expect(r.coins).toBe(7);
+  });
+});
+
+describe('картинки и формы', () => {
+  it('у каждой звезды ★1–★6 своя картинка и своё имя формы, картинки лежат в приложении', () => {
+    SPECIES.forEach((sp) => {
+      expect(sp.forms).toHaveLength(6);
+      const imgs = [1, 2, 3, 4, 5, 6].map((st) => imgOf(sp, st));
+      expect(new Set(imgs).size).toBe(6);
+      imgs.forEach((src) => expect(existsSync(`public${src}`), src).toBe(true));
+      expect(new Set([1, 2, 3, 4, 5, 6].map((st) => formOf(sp, st))).size).toBe(6);
+    });
   });
 });

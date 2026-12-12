@@ -8,7 +8,7 @@ import { Sheet } from './Sheet';
 import { Avatar } from './Avatar';
 import {
   SPECIES, BY_ID, GIANTS, ELEMENTS, CLASSES, FAMILIES, REGIONS, SKILLS, RARITY, PLACE,
-  FRONT_SIZE, BACK_SIZE, BENCH_SIZE, REROLL_COST, XP_BUY, GIANT_HP, LEVEL_XP, DAILY_XP, MAX_STARS, MISPLACED,
+  FRONT_SIZE, BACK_SIZE, BENCH_SIZE, REROLL_COST, XP_BUY, GIANT_HP, LEVEL_XP, DAILY_XP, DAILY_COINS, RAID_XP, dailyCoinsOf, MAX_STARS, MISPLACED,
   newRun, normalizeRun, startCoinsOf, makePack, repack, isFresh, economy, rewardsFor, ensureShop, buy, sell, move, reroll, buyXp,
   teamOf, bonds, tick, interestFor, simulateRaid, giantOf, weekKey, weekStart, dayStr, dayIndex,
   unitCost, offerCost, oddsFor, battleHp, statsOf, imgOf, formOf, placeOf, fits, isWeekend, ENGINE_V,
@@ -402,7 +402,7 @@ export function GameView({ tasks, me, users }) {
     if (!run || !current || !sourcesReady || (run.lastTick || today) >= today) return;
     const next = tick(run, rewards, today);
     saveGame(me.uid, next).catch(reportError);
-    toast(`Новый день: +${next.interest - (run.interest || 0)} мон. процентов и +${next.xpDaily - (run.xpDaily || 0)} опыта`);
+    toast(`Новый день: +${dailyCoinsOf(next) - dailyCoinsOf(run)} мон., +${next.interest - (run.interest || 0)} мон. процентов и +${next.xpDaily - (run.xpDaily || 0)} опыта`);
   }, [run, current, today, sourcesReady]);
 
   if (!run) return <div className="empty"><i className="fa-solid fa-spinner fa-spin" /></div>;
@@ -459,6 +459,7 @@ export function GameView({ tasks, me, users }) {
     const next = { ...run, fights: [...(run.fights || []), fight], damage: (run.damage || 0) + res.dmg, spent: run.spent + nextCost };
     commit({ run: next });
     setReplay(fight);
+    toast(`+${RAID_XP} опыта за вылазку`);
   };
 
   const xpFrom = LEVEL_XP[eco.level - 1];
@@ -620,7 +621,7 @@ export function GameView({ tasks, me, users }) {
             <button className="btn btn-accent btn-block" disabled={!frontN || eco.coins < nextCost} onClick={raid} style={{ marginTop: 12 }}>
               <i className="fa-solid fa-khanda" /> {!frontN ? 'Сначала поставь кого-нибудь в строй' : nextCost ? `Ещё вылазка · ${nextCost} мон.` : 'В вылазку'}
             </button>
-            <p className="hint">Первая вылазка дня бесплатная, каждая следующая дороже. Сегодня было: {todayFights}.</p>
+            <p className="hint">Первая вылазка дня бесплатная, каждая следующая дороже. Каждая даёт +{RAID_XP} опыта. Сегодня было: {todayFights}.</p>
           </div>
 
           {(run.fights || []).length > 0 && (
@@ -698,6 +699,7 @@ export function GameView({ tasks, me, users }) {
         <Sheet title="Монеты недели" onClose={() => setShowIncome(false)}>
           <div className="stats" style={{ marginTop: 0 }}>
             <div className="stat"><div className="n">{rewards.coins}</div><div className="l">заработано</div></div>
+            <div className="stat"><div className="n">{dailyCoinsOf(run)}</div><div className="l">дневные</div></div>
             <div className="stat"><div className="n">{run.interest || 0}</div><div className="l">проценты</div></div>
             <div className="stat"><div className="n">{run.spent || 0}</div><div className="l">потрачено</div></div>
           </div>
@@ -715,7 +717,7 @@ export function GameView({ tasks, me, users }) {
             День, когда что-то внесено в бюджет, — 1; разобранный чек — ещё +1.
             Сербский: каждые 10 баллов за неделю — 1 монета.
             Шаги за день: от 5 000 — 5 монет, после 10 000 — +1 за каждую тысячу (настройка — Профиль → Шаги с iPhone).
-            На старте недели — {startCoinsOf(run)} монет. Каждый новый день: проценты с отложенного (+1 за 10, до +5) и +{DAILY_XP} опыта.
+            На старте недели — {startCoinsOf(run)} монет. Каждый день недели — {DAILY_COINS} монет (на этой неделе уже {dailyCoinsOf(run)}), с нового дня ещё проценты с отложенного (+1 за 10, до +5) и +{DAILY_XP} опыта. Каждая вылазка — +{RAID_XP} опыта.
             Всё остальное — особи, опыт, перебросы и лишние вылазки — покупается за монеты.
           </p>
           {rewards.list.length === 0 && <div className="empty">На этой неделе задач пока не закрыто.</div>}
