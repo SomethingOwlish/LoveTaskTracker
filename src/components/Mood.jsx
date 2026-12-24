@@ -111,9 +111,26 @@ function ShareBar({ items, onChange }) {
   );
 }
 
+/* Короткий вид для «Сегодня»: только цвета. Нажатие отмечает день и раскрывает
+   обычный выбор с подписями, долями и заметкой. */
+function MoodQuick({ legend, onPick, onMore }) {
+  return (
+    <div className="mood-quick">
+      {legend.slice(0, 5).map((it) => (
+        <button key={it.id} type="button" style={{ '--mc': it.color }} title={it.label} aria-label={it.label} onClick={() => onPick(it)}>
+          <span className="mood-dot" />
+        </button>
+      ))}
+      <button type="button" className="mood-quick-more" onClick={onMore}>ещё</button>
+    </div>
+  );
+}
+
 function MoodDots({ mood }) {
   return <span className="mood-dots">{mood.items.map((x) => <span key={x.id} className="mood-dot" style={{ background: x.color }} />)}</span>;
 }
+
+let widgetsShown = 0; // виджет сейчас на экране (см. MoodReminder)
 
 /* ---------- Виджет «Настроение сегодня» (на экране «Сегодня») ---------- */
 export function MoodTodayWidget({ me, partner, moods, legends }) {
@@ -128,12 +145,22 @@ export function MoodTodayWidget({ me, partner, moods, legends }) {
   // доли); уже отмеченный день в списке дел не висит — поменять отметку
   // можно в календаре настроений.
   const [editing, setEditing] = useState(false);
+  // виджет сам напоминает про отметку — всплывающее напоминание тогда лишнее
+  const visible = !marked || editing;
+  useEffect(() => {
+    if (!visible) return undefined;
+    widgetsShown += 1;
+    return () => { widgetsShown -= 1; };
+  }, [visible]);
+  // раскрытый выбор выше свёрнутого — не прячем его за строкой ввода
+  const card = useRef(null);
+  useEffect(() => { if (editing) card.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }); }, [editing, marked]);
   if (marked && !editing) return null;
 
   return (
-    <div className={`card mood-today ${marked ? '' : 'remind'}`}>
+    <div className="card mood-today" ref={card}>
       <div className="mood-today-head">
-        <span className="section-title" style={{ margin: 0 }}>Настроение сегодня</span>
+        <span className="mood-today-title">Как прошёл день?</span>
         {partner && (
           <span className="mood-partner" title={theirs ? theirs.label : 'ещё не отметил(а)'}>
             <Avatar email={partner.email} avatar={partner.avatar} />
@@ -143,13 +170,10 @@ export function MoodTodayWidget({ me, partner, moods, legends }) {
           </span>
         )}
       </div>
-      {!marked && (
-        <div className="mood-remind">
-          <i className="fa-solid fa-palette" /> Сегодня ещё без отметки. Каким был день? Выбери один или несколько цветов.
-        </div>
-      )}
-      <MoodPicker legend={legend} mine={mine} collapse={8}
-        onChange={(items) => { setEditing(true); setMood(me.uid, today, items, mine?.note); }} />
+      {editing
+        ? <MoodPicker legend={legend} mine={mine} collapse={8} onChange={(items) => setMood(me.uid, today, items, mine?.note)} />
+        : <MoodQuick legend={legend} onMore={() => setEditing(true)}
+            onPick={(it) => { setEditing(true); setMood(me.uid, today, toggleMoodItem(moodItems(mine), it), mine?.note); }} />}
       {marked && (
         <div className="row" style={{ alignItems: 'center', marginTop: 8 }}>
           <button type="button" className="link-btn" onClick={() => setSheet(true)}>
@@ -165,7 +189,7 @@ export function MoodTodayWidget({ me, partner, moods, legends }) {
 
 /* ---------- Напоминание при входе ---------- */
 // Раз в день, если своё настроение за сегодня не отмечено, — тост с кнопкой,
-// которая сразу открывает отметку дня (с любого экрана).
+// которая сразу открывает отметку дня (с любого экрана, кроме «Сегодня»).
 export function MoodReminder({ me, partner, moods, legends }) {
   const [today, setToday] = useState(dayKey());
   const [open, setOpen] = useState(false);
@@ -188,6 +212,7 @@ export function MoodReminder({ me, partner, moods, legends }) {
     try { remindedDay = localStorage.getItem(key); } catch { /* приватный режим */ }
     if (!shouldRemind({ ...state, remindedDay, today })) return;
     const t = setTimeout(() => {
+      if (widgetsShown) return; // на «Сегодня» вопрос уже есть на экране
       try { localStorage.setItem(key, today); } catch { /* приватный режим */ }
       toast('Настроение за сегодня ещё не отмечено — каким был день?', {
         ms: 12000, action: { label: 'Отметить', fn: () => setOpen(true) },

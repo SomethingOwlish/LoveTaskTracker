@@ -5,7 +5,8 @@ import { MatrixView } from './MatrixView';
 import { Avatar } from './Avatar';
 import { Seg, loadPref, savePref } from './Sheet';
 import { MoodTodayWidget } from './Mood';
-import { isActive, isClosed, projectsOf, toDate, startOfToday, endOfToday, fmtDate, fmtWeekday } from '../lib/util';
+import { groupToday } from '../lib/today';
+import { isActive, isClosed, projectsOf, endOfToday, fmtDate, fmtWeekday } from '../lib/util';
 import { createTask, subscribeClosedTasks } from '../lib/db';
 import { parseTaskList, toTaskData, htmlHasStructure, htmlToListText } from '../lib/taskImport';
 import { spreadDates } from '../lib/bulk';
@@ -15,7 +16,7 @@ import { BulkCtx, BulkBar, SelectGroup, useBulkOrder, useBulkState, useIsDesktop
 const CalendarView = lazy(() => import('./CalendarView').then((m) => ({ default: m.CalendarView })));
 const MODES = ['today', 'list', 'matrix', 'calendar'];
 
-export function TasksView({ tasks, me, users, userOf, onOpen, onNew, projectColors, moods, moodLegends, initialMode, calendarProjects }) {
+export function TasksView({ tasks, me, users, userOf, onOpen, onNew, projectColors, moods, moodLegends, initialMode, calendarProjects, bell }) {
   const [mode, setModeState] = useState(() => {
     if (MODES.includes(initialMode)) return initialMode;
     const saved = loadPref('tasksMode', 'today');
@@ -25,17 +26,23 @@ export function TasksView({ tasks, me, users, userOf, onOpen, onNew, projectColo
   const desktop = useIsDesktop();
   const setMode = (m) => { setModeState(m); savePref('tasksMode', m); bulk.stop(); };
   const partner = users.find((u) => u.uid !== me.uid);
+  const isToday = mode === 'today';
+  const [scope, setScopeState] = useState(() => loadPref('todayScope', 'mine'));
+  const setScope = (s) => { setScopeState(s); savePref('todayScope', s); };
+  const groups = useMemo(() => groupToday(tasks, { uid: me.uid, scope }), [tasks, me.uid, scope]);
   const canBulk = desktop && (mode === 'today' || mode === 'list');
   useEffect(() => { if (!canBulk && bulk.on) bulk.stop(); }, [canBulk, bulk]);
 
   return (
     <BulkCtx.Provider value={canBulk ? bulk : null}>
     <div>
+      <TasksHead groups={groups} scope={scope} setScope={isToday ? setScope : null} bell={bell} />
+
       <Seg
         value={mode}
         onChange={setMode}
         options={[['today', 'Сегодня'], ['list', 'Все'], ['matrix', 'Матрица'], ['calendar', 'Календарь']]}
-        className="mb tasks-seg"
+        className="tasks-seg"
       />
 
       {/* пакетное редактирование — только на компьютере */}
@@ -46,11 +53,12 @@ export function TasksView({ tasks, me, users, userOf, onOpen, onNew, projectColo
       )}
 
       {(mode === 'today' || mode === 'list') && (
-        <QuickAdd me={me} partner={partner} deadline={mode === 'today' ? endOfToday : null} projects={projectsOf(tasks, me.uid)} />
+        <QuickAdd me={me} partner={partner} deadline={isToday ? endOfToday : null} projects={projectsOf(tasks, me.uid)}
+          pinned={isToday} hidden={isToday && bulk.on} onNew={onNew} />
       )}
 
       {mode === 'today' && (
-        <TodayList tasks={tasks} me={me} partner={partner} userOf={userOf} onOpen={onOpen}
+        <TodayList groups={groups} me={me} partner={partner} userOf={userOf} onOpen={onOpen}
           projectColors={projectColors} moods={moods} moodLegends={moodLegends} />
       )}
       {mode === 'list' && (
@@ -67,8 +75,8 @@ export function TasksView({ tasks, me, users, userOf, onOpen, onNew, projectColo
       )}
 
       {/* В календаре своя кнопка «+ событие» у выбранного дня — вторая плавающая
-          кнопка там только мешала бы. */}
-      {mode !== 'calendar' && onNew && !bulk.on && (
+          кнопка там только мешала бы. На «Сегодня» её роль у «+» в строке снизу. */}
+      {mode !== 'calendar' && !isToday && onNew && !bulk.on && (
         <button className="fab" onClick={onNew} aria-label="Новая задача (подробно)"><i className="fa-solid fa-plus" /></button>
       )}
 
@@ -83,7 +91,9 @@ export function TasksView({ tasks, me, users, userOf, onOpen, onNew, projectColo
    перетащить сюда список из артефакта Claude: вложенные пункты станут
    чеклистом, «## заголовок» — проектом, «@Гусик» — кому, «завтра» / «до 20.11»
    — сроком, «!» — важным (см. lib/taskImport). */
-function QuickAdd({ me, partner, deadline, projects = [] }) {
+// pinned — строка закреплена над нижним меню («Сегодня»); пока она пуста,
+// её кнопка «+» открывает подробную форму.
+function QuickAdd({ me, partner, deadline, projects = [], pinned = false, hidden = false, onNew }) {
   const [text, setText] = useState('');
   const [impProject, setImpProject] = useState(''); // проект для всех, у кого не указан
   const [spread, setSpread] = useState(false); // раскидать по дням с завтра
@@ -174,11 +184,13 @@ function QuickAdd({ me, partner, deadline, projects = [] }) {
   };
 
   const who = defaultWho === 'partner' ? partner : me;
+  const asNew = pinned && !!onNew && !text.trim(); // пустая строка: «+» — подробная форма
   const personOf = (k) => (k === 'partner' && partner ? partner : me);
 
   return (
     <div
-      className={`quick-add ${drag ? 'drag' : ''}`}
+      className={`quick-add ${pinned ? 'pinned' : ''} ${drag ? 'drag' : ''}`}
+      hidden={hidden}
       onDragOver={(e) => { if ([...e.dataTransfer.types].some((t) => t.startsWith('text/'))) { e.preventDefault(); setDrag(true); } }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setDrag(false); }}
       onDrop={onDrop}
@@ -203,8 +215,9 @@ function QuickAdd({ me, partner, deadline, projects = [] }) {
         onPaste={onPaste}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }}
       />
-      <button type="button" className="qa-send" onClick={submit} disabled={!chosen.length} aria-label="Создать">
-        {flash ? <i className="fa-solid fa-check" /> : chosen.length > 1 ? `+${chosen.length}` : <i className="fa-solid fa-arrow-up" />}
+      <button type="button" className="qa-send" onClick={asNew ? onNew : submit} disabled={!asNew && !chosen.length}
+        aria-label={asNew ? 'Новая задача (подробно)' : 'Создать'}>
+        {flash ? <i className="fa-solid fa-check" /> : chosen.length > 1 ? `+${chosen.length}` : <i className={`fa-solid ${asNew ? 'fa-plus' : 'fa-arrow-up'}`} />}
       </button>
       {rich && (
         <ul className="qa-preview">
@@ -259,75 +272,60 @@ function QuickAdd({ me, partner, deadline, projects = [] }) {
 }
 
 /* ---------- Сегодня ---------- */
-function TodayList({ tasks, me, partner, userOf, onOpen, projectColors, moods, moodLegends }) {
-  const [scope, setScopeState] = useState(() => loadPref('todayScope', 'mine'));
-  const setScope = (s) => { setScopeState(s); savePref('todayScope', s); };
-  const [showDone, setShowDone] = useState(false);
-
-  const { overdue, today, review, done } = useMemo(() => {
-    const t0 = startOfToday();
-    const t1 = new Date(t0); t1.setDate(t1.getDate() + 1);
-    const mineOnly = (t) => scope === 'all' || t.assigneeUid === me.uid;
-    const r = { overdue: [], today: [], review: [], done: [] };
-    tasks.forEach((t) => {
-      const dl = toDate(t.deadline);
-      if (isActive(t) && mineOnly(t)) {
-        if (t.status === 'in_review' && t.authorUid === me.uid) return r.review.push(t);
-        if (dl && dl < t0) r.overdue.push(t);
-        else if (dl && dl < t1) r.today.push(t);
-      } else if (isClosed(t) && mineOnly(t)) {
-        const c = toDate(t.completedAt);
-        if (!c || c >= t0) r.done.push(t); // !c — только что закрыли, сервер ещё не ответил
-      }
-    });
-    const byDl = (a, b) => (toDate(a.deadline) || 0) - (toDate(b.deadline) || 0);
-    r.overdue.sort(byDl); r.today.sort(byDl);
-    return r;
-  }, [tasks, scope, me.uid]);
-
+// Шапка всех вкладок «Задач»: дата, прогресс дня и колокольчик одной строкой.
+// «Мои / Наши» — только на «Сегодня» (setScope), у других вкладок свои фильтры.
+// Общую шапку с именем здесь прячет CSS (.app:has(.today-head)).
+function TasksHead({ groups, scope, setScope, bell }) {
   const now = new Date();
-  const total = today.length + overdue.length;
-  useBulkOrder([...review, ...overdue, ...today, ...done].map((t) => t.id));
+  const done = groups.done.length;
+  const all = groups.overdue.length + groups.today.length + done;
+  return (
+    <>
+      <div className="today-head">
+        <div className="today-when">
+          <h1 className="today-date">{fmtDate(now)}</h1>
+          <div className="today-sub">{fmtWeekday(now)} · {all ? `${done} из ${all} готово` : 'план пуст'}</div>
+        </div>
+        {setScope && <div className="seg seg-sm">
+          <button type="button" className={scope === 'mine' ? 'on' : ''} aria-pressed={scope === 'mine'} onClick={() => setScope('mine')}>Мои</button>
+          <button type="button" className={scope === 'all' ? 'on' : ''} aria-pressed={scope === 'all'} onClick={() => setScope('all')}>Наши</button>
+        </div>}
+        {bell}
+      </div>
+      <div className="progress today-progress" role="progressbar" aria-label="Прогресс дня" aria-valuemin={0} aria-valuemax={all} aria-valuenow={done}>
+        <span style={{ width: `${all ? (done / all) * 100 : 0}%` }} />
+      </div>
+    </>
+  );
+}
+
+function TodayList({ groups, me, partner, userOf, onOpen, projectColors, moods, moodLegends }) {
+  const [showDone, setShowDone] = useState(false);
+  const { overdue, today, review, done } = groups;
+  useBulkOrder([...overdue, ...review, ...today, ...done].map((t) => t.id));
   const ids = (l) => l.map((t) => t.id);
   const card = (t) => <TaskCard key={t.id} task={t} me={me} userOf={userOf} onOpen={onOpen} projectColors={projectColors} compact />;
 
   return (
-    <div>
-      <div className="today-head">
-        <div>
-          <div className="today-date">{fmtDate(now)}</div>
-          <div className="today-sub">{fmtWeekday(now)} · {total ? `${total} в плане` : 'план пуст'}{done.length ? ` · ${done.length} готово` : ''}</div>
-        </div>
-        <div className="seg seg-sm">
-          <button className={scope === 'mine' ? 'on' : ''} onClick={() => setScope('mine')}>Мои</button>
-          <button className={scope === 'all' ? 'on' : ''} onClick={() => setScope('all')}>Наши</button>
-        </div>
-      </div>
-
-      {(total + done.length) > 0 && (
-        <div className="progress" aria-label="Прогресс дня">
-          <span style={{ width: `${(done.length / (total + done.length)) * 100}%` }} />
-        </div>
-      )}
-
-      <MoodTodayWidget me={me} partner={partner} moods={moods} legends={moodLegends} />
-
-      {review.length > 0 && <><div className="section-title warn">Ждут твоей проверки · {review.length} <SelectGroup ids={ids(review)} /></div>{review.map(card)}</>}
+    <div className="today-list">
       {overdue.length > 0 && <><div className="section-title bad">Просрочено · {overdue.length} <SelectGroup ids={ids(overdue)} /></div>{overdue.map(card)}</>}
+      {review.length > 0 && <><div className="section-title warn">{review.length === 1 ? 'Ждёт' : 'Ждут'} твоей проверки · {review.length} <SelectGroup ids={ids(review)} /></div>{review.map(card)}</>}
       {today.length > 0 && <><div className="section-title">На сегодня · {today.length} <SelectGroup ids={ids(today)} /></div>{today.map(card)}</>}
 
-      {total === 0 && review.length === 0 && (
-        <div className="empty">На сегодня ничего нет. Впиши задачу в строку сверху — она встанет на сегодня.</div>
+      {overdue.length + today.length + review.length === 0 && (
+        <div className="empty">На сегодня ничего нет. Впиши задачу в строку снизу — она встанет на сегодня.</div>
       )}
 
       {done.length > 0 && (
         <>
-          <button className="section-title as-btn" onClick={() => setShowDone((v) => !v)}>
+          <button type="button" className="section-title as-btn" aria-expanded={showDone} onClick={() => setShowDone((v) => !v)}>
             Сделано сегодня · {done.length} <i className={`fa-solid fa-chevron-${showDone ? 'up' : 'down'}`} />
           </button>
           {showDone && done.map(card)}
         </>
       )}
+
+      <MoodTodayWidget me={me} partner={partner} moods={moods} legends={moodLegends} />
     </div>
   );
 }
