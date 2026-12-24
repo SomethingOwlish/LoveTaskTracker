@@ -311,6 +311,13 @@ export default function App() {
   }
 
   // ---- основное приложение ----
+  // В «Задачах» колокольчик стоит в шапке самого экрана (см. TasksHead).
+  const bell = (
+    <button className="bell" onClick={openInbox} aria-label="Уведомления">
+      <i className="fa-solid fa-bell" />
+      {unread > 0 && <span className="bell-badge">{unread}</span>}
+    </button>
+  );
   return (
     <div className="app">
       <OfflineBar />
@@ -322,10 +329,7 @@ export default function App() {
             <div className="sub">задачи на двоих</div>
           </div>
         </div>
-        <button className="bell" onClick={openInbox} aria-label="Уведомления">
-          <i className="fa-solid fa-bell" />
-          {unread > 0 && <span className="bell-badge">{unread}</span>}
-        </button>
+        {bell}
       </div>
 
       <main className="screen" key={tab}>
@@ -334,7 +338,7 @@ export default function App() {
         {tab === 'tasks' && (
           <TasksView tasks={tasks} me={me} users={users} userOf={userOf} onOpen={setModal} projectColors={projectColors}
             moods={moods} moodLegends={moodLegends} initialMode={START_VIEW}
-            calendarProjects={calendarProjects} onNew={() => setModal({})} />
+            calendarProjects={calendarProjects} onNew={() => setModal({})} bell={bell} />
         )}
         {tab === 'murmur' && <MurmurView items={murmur} me={me} users={users} userOf={userOf} />}
         {tab === 'budget' && <BudgetView me={me} userOf={userOf} />}

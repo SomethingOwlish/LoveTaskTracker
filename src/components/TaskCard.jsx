@@ -59,6 +59,81 @@ export function TaskCard({ task, me, userOf, onOpen, projectColors = {}, compact
   });
   const armed = Math.abs(dx) >= TRIGGER;
 
+  const checklist = showList && checkTotal > 0 && (
+    <div className="task-checklist" onClick={(e) => e.stopPropagation()}>
+      {task.checklist.map((c) => (
+        <button key={c.id} type="button" className={`cl-item ${c.done ? 'done' : ''}`} onClick={() => toggleItem(c.id)}>
+          <span className={`check ${c.done ? 'on' : ''}`}>{c.done ? '✓' : ''}</span>
+          <span>{c.text}</span>
+        </button>
+      ))}
+      <button type="button" className="btn btn-sm btn-ghost cl-edit" onClick={() => onOpen(task)}>
+        <i className="fa-solid fa-pen" /> Открыть задачу
+      </button>
+    </div>
+  );
+  const checkBtn = selecting ? (
+    <button className={`check bulk-pick ${selected ? 'on' : ''}`} onClick={onCheck}
+      aria-pressed={selected} aria-label={selected ? 'Убрать из выбранных' : 'Выбрать'}>
+      {selected ? <i className="fa-solid fa-square-check" /> : ''}
+    </button>
+  ) : (
+    <button
+      className={`check ${closed ? 'on' : ''}`}
+      onClick={onCheck}
+      aria-label={closed ? 'Вернуть в работу' : 'Отметить выполненной'}
+    >
+      {closed ? '✓' : ''}
+    </button>
+  );
+
+  // Строка для «Сегодня»: проект — цветной точкой, партнёр виден только там,
+  // где он участвует, у задачи на моей проверке вместо кружка — кто её делал.
+  const row = () => {
+    const toReview = task.status === 'in_review' && task.authorUid === me.uid;
+    const forPartner = task.assigneeUid !== me.uid;
+    const fromPartner = !forPartner && task.authorUid !== me.uid;
+    return (
+      <>
+        <div className="task-top">
+          {toReview && !selecting
+            ? <span className="row-who" role="img" aria-label={`Делает: ${assignee?.name || '—'}`}><Avatar email={assignee?.email} avatar={assignee?.avatar} /></span>
+            : checkBtn}
+          <div className="row-main">
+            <h3>{task.title}</h3>
+            <div className="task-meta">
+              {task.projectTags?.map((p) => (
+                <span key={'p' + p} className="row-proj"><span className="dot" style={{ background: projectColors[p] || 'var(--text-dim)' }} />{p}</span>
+              ))}
+              {task.tags?.map((t) => <span key={'t' + t}>#{t}</span>)}
+              {dl && <span className={overdue ? 'overdue' : ''}><i className="fa-regular fa-clock" /> {dlLabel}</span>}
+              {repeats && <span><i className="fa-solid fa-rotate" /> {recurrenceLabel(task.recurrence).toLowerCase()}</span>}
+              {checkTotal > 0 && (
+                <span className={`cl-toggle ${allDone ? 'all' : ''}`}>
+                  ☑ {checkDone}/{checkTotal} <i className={`fa-solid fa-chevron-${showList ? 'up' : 'down'}`} />
+                </span>
+              )}
+              {task.link && <span><i className="fa-solid fa-link" /></span>}
+              {task.status === 'in_review' && !toReview && <span className="row-review">на проверке</span>}
+              {task.needsReview && task.status !== 'in_review' && !closed && <span>с проверкой</span>}
+              {forPartner && !toReview && <span>делает {assignee?.name || '—'}</span>}
+            </div>
+          </div>
+          {toReview && !selecting && (
+            <button type="button" className="btn row-check" onClick={(e) => { e.stopPropagation(); onOpen(task); }}>Проверить</button>
+          )}
+          {(fromPartner || (forPartner && !toReview)) && (
+            <span className="row-who" role="img" title={forPartner ? `Делает: ${assignee?.name}` : `От: ${author?.name}`}
+              aria-label={forPartner ? `Делает: ${assignee?.name}` : `От: ${author?.name}`}>
+              <Avatar email={(forPartner ? assignee : author)?.email} avatar={(forPartner ? assignee : author)?.avatar} />
+            </span>
+          )}
+        </div>
+        {checklist}
+      </>
+    );
+  };
+
   return (
     <div className={`swipe-wrap ${dx > 0 ? 'to-right' : dx < 0 ? 'to-left' : ''} ${armed ? 'armed' : ''}`}>
       {dx !== 0 && (
@@ -68,30 +143,18 @@ export function TaskCard({ task, me, userOf, onOpen, projectColors = {}, compact
         </div>
       )}
     <div className={`task ${closed ? 'done' : ''} ${compact ? 'compact' : ''} ${dx ? 'dragging' : ''} ${selecting ? 'selecting' : ''} ${selected ? 'selected' : ''}`}
-      style={{ borderLeftColor: stripe, transform: dx ? `translateX(${dx}px)` : undefined }}
+      style={{ borderLeftColor: compact ? undefined : stripe, transform: dx ? `translateX(${dx}px)` : undefined }}
       {...(selecting ? {} : handlers)}
       onClick={onCardClick}>
+      {compact ? row() : <>
       <div className="task-top">
-        {selecting ? (
-          <button className={`check bulk-pick ${selected ? 'on' : ''}`} onClick={onCheck}
-            aria-pressed={selected} aria-label={selected ? 'Убрать из выбранных' : 'Выбрать'}>
-            {selected ? <i className="fa-solid fa-square-check" /> : ''}
-          </button>
-        ) : (
-          <button
-            className={`check ${closed ? 'on' : ''}`}
-            onClick={onCheck}
-            aria-label={closed ? 'Вернуть в работу' : 'Отметить выполненной'}
-          >
-            {closed ? '✓' : ''}
-          </button>
-        )}
+        {checkBtn}
         <h3>{task.title}</h3>
         {task.status === 'in_review' && <span className="badge review">на проверке</span>}
         {task.needsReview && task.status !== 'in_review' && !closed && <span className="badge q">с проверкой</span>}
       </div>
 
-      {task.description && !compact && <p className="desc">{task.description}</p>}
+      {task.description && <p className="desc">{task.description}</p>}
 
       {(task.tags?.length || task.projectTags?.length) ? (
         <div className="chips" style={{ marginTop: 10 }}>
@@ -106,7 +169,7 @@ export function TaskCard({ task, me, userOf, onOpen, projectColors = {}, compact
         </span>
         {dl && <span className={overdue ? 'overdue' : ''}><i className="fa-regular fa-clock" /> {dlLabel}</span>}
         {repeats && <span title={recurrenceLabel(task.recurrence)}><i className="fa-solid fa-rotate" /> {recurrenceLabel(task.recurrence).toLowerCase()}</span>}
-        {!compact && <span>{q.label}</span>}
+        <span>{q.label}</span>
         {checkTotal > 0 && (
           <span className="chip tag cl-toggle" style={allDone ? { color: 'var(--good)', borderColor: 'color-mix(in srgb, var(--good) 60%, transparent)' } : undefined}>
             ☑ {checkDone}/{checkTotal} <i className={`fa-solid fa-chevron-${showList ? 'up' : 'down'}`} style={{ fontSize: 9 }} />
@@ -115,21 +178,9 @@ export function TaskCard({ task, me, userOf, onOpen, projectColors = {}, compact
         {task.link && <span><i className="fa-solid fa-link" /></span>}
       </div>
 
-      {showList && checkTotal > 0 && (
-        <div className="task-checklist" onClick={(e) => e.stopPropagation()}>
-          {task.checklist.map((c) => (
-            <button key={c.id} type="button" className={`cl-item ${c.done ? 'done' : ''}`} onClick={() => toggleItem(c.id)}>
-              <span className={`check ${c.done ? 'on' : ''}`}>{c.done ? '✓' : ''}</span>
-              <span>{c.text}</span>
-            </button>
-          ))}
-          <button type="button" className="btn btn-sm btn-ghost cl-edit" onClick={() => onOpen(task)}>
-            <i className="fa-solid fa-pen" /> Открыть задачу
-          </button>
-        </div>
-      )}
+      {checklist}
 
-      {!compact && <div className="task-foot">
+      <div className="task-foot">
         <span className="who" style={{ fontSize: 11, color: 'var(--text-dim)' }}>
           от <Avatar email={author?.email} avatar={author?.avatar} /> {author?.name}
         </span>
@@ -145,7 +196,8 @@ export function TaskCard({ task, me, userOf, onOpen, projectColors = {}, compact
         ) : (
           liked && <span className="like on" aria-label="Партнёру нравится">♥</span>
         )}
-      </div>}
+      </div>
+      </>}
     </div>
     </div>
   );
