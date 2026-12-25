@@ -90,7 +90,7 @@ export function Videos({ progress, onWatched, onSaveMine }) {
     <div className="sr-videos">
       <p className="hint">Видео на русском под программу. Посмотрел — +{POINTS.video} баллов (один раз за видео).</p>
       {all.map((v) => (
-        <button key={v.id} type="button" className="card sr-video" onClick={() => setOpen(v)}>
+        <button key={v.id} type="button" className="sr-video" onClick={() => setOpen(v)}>
           {v.kind === 'playlist'
             ? <span className="sr-thumb ph"><i className="fa-solid fa-list" /></span>
             : <img src={`https://i.ytimg.com/vi/${v.yt}/mqdefault.jpg`} alt="" className="sr-thumb" loading="lazy"
@@ -103,7 +103,7 @@ export function Videos({ progress, onWatched, onSaveMine }) {
         </button>
       ))}
       <div className="section-title">Добавить своё видео</div>
-      <div className="card sr-add-video">
+      <div className="sr-add-video">
         <input className="input" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Ссылка на YouTube (видео или плейлист)" aria-label="Ссылка на YouTube" />
         <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Название (необязательно)" aria-label="Название видео" />
         <button type="button" className="btn btn-accent" disabled={!parsed} onClick={add}>Добавить</button>
@@ -140,7 +140,7 @@ export function Talk({ packs, progress, onTalked }) {
     <div className="sr-talk">
       <p className="hint">Выберите тему и задавайте друг другу вопросы по-сербски. Отвечайте полными фразами. После разговора — «Поговорили», +15 баллов каждому (раз в день за тему).</p>
       {topics.map((t) => (
-        <button key={t.id} type="button" className="card sr-topic" onClick={() => setOpen(t)}>
+        <button key={t.id} type="button" className="sr-topic" onClick={() => setOpen(t)}>
           <span className="sr-video-main"><b>{t.topic}</b><span className="hint">{t.pack} · {t.q.length} вопросов</span></span>
           {talks[t.id] === today ? <i className="fa-solid fa-circle-check sr-ok" aria-label="сегодня уже говорили" /> : <i className="fa-solid fa-comments" />}
         </button>

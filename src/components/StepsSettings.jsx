@@ -47,7 +47,7 @@ export function StepsSettings({ me }) {
   const last = steps.map((d) => toDate(d.updatedAt)).filter(Boolean).sort((a, b) => b - a)[0];
 
   return (
-    <div className="card steps-card">
+    <div className="steps-card">
       <div className="steps-week">
         {days.map((d) => (
           <div key={d.day} className={`steps-day ${d.steps >= 5000 ? 'ok' : ''}`}>

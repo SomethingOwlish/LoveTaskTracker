@@ -6,6 +6,7 @@ import { subscribeCooksSince, subscribePlan } from '../lib/food';
 import { toast, reportError } from '../lib/toast';
 import { Sheet } from './Sheet';
 import { Avatar } from './Avatar';
+import { Tabs } from './ScreenHead';
 import {
   SPECIES, BY_ID, GIANTS, ELEMENTS, CLASSES, FAMILIES, REGIONS, SKILLS, RARITY, PLACE,
   FRONT_SIZE, BACK_SIZE, BENCH_SIZE, REROLL_COST, XP_BUY, GIANT_HP, LEVEL_XP, DAILY_XP, DAILY_COINS, RAID_XP, dailyCoinsOf, MAX_STARS, MISPLACED,
@@ -510,7 +511,7 @@ export function GameView({ tasks, me, users }) {
         </div>
       </div>
 
-      <div className="card pm-eco">
+      <div className="pm-eco">
         <button type="button" className="pm-coins" onClick={() => setShowIncome(true)}>
           <i className="fa-solid fa-coins" /> {eco.coins}
         </button>
@@ -521,11 +522,8 @@ export function GameView({ tasks, me, users }) {
         </div>
       </div>
 
-      <div className="seg" style={{ margin: '14px 0 4px' }}>
-        <button className={tab === 'team' ? 'on' : ''} onClick={() => setTab('team')}>Команда</button>
-        <button className={tab === 'raid' ? 'on' : ''} onClick={() => setTab('raid')}>Вылазка{todayFights === 0 ? ' •' : ''}</button>
-        <button className={tab === 'dex' ? 'on' : ''} onClick={() => setTab('dex')}>Бестиарий</button>
-      </div>
+      <Tabs value={tab} onChange={setTab}
+        options={[['team', 'Команда'], ['raid', `Вылазка${todayFights === 0 ? ' •' : ''}`], ['dex', 'Бестиарий']]} />
 
       {tab === 'team' && (
         <>
@@ -716,7 +714,7 @@ export function GameView({ tasks, me, users }) {
             Мурмур: фильм — 3, досмотренный сериал — 1, пройденная игра — 10, серия — ½ (за неделю вниз), свой отзыв — ещё +1.
             День, когда что-то внесено в бюджет, — 1; разобранный чек — ещё +1.
             Сербский: каждые 10 баллов за неделю — 1 монета.
-            Шаги за день: от 5 000 — 5 монет, после 10 000 — +1 за каждую тысячу (настройка — Профиль → Шаги с iPhone).
+            Шаги за день: от 5 000 — 5 монет, после 10 000 — +1 за каждую тысячу (настройка — Ещё → Шаги с iPhone).
             На старте недели — {startCoinsOf(run)} монет. Каждый день недели — {DAILY_COINS} монет (на этой неделе уже {dailyCoinsOf(run)}), с нового дня ещё проценты с отложенного (+1 за 10, до +5) и +{DAILY_XP} опыта. Каждая вылазка — +{RAID_XP} опыта.
             Всё остальное — особи, опыт, перебросы и лишние вылазки — покупается за монеты.
           </p>

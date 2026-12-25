@@ -12,6 +12,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { dayKey } from './lib/util';
 import { projectsOf, allTags, tsMs } from './lib/util';
 import { Avatar } from './components/Avatar';
+import { ScreenHead } from './components/ScreenHead';
 import { TasksView } from './components/TasksView';
 import { MoodReminder } from './components/Mood';
 import { TaskModal } from './components/TaskModal';
@@ -43,9 +44,18 @@ const TABS = [
   ['murmur', 'fa-solid fa-film', 'Мурмур'],
   ['budget', 'fa-solid fa-wallet', 'Бюджет'],
   ['game', 'fa-solid fa-paw', 'Игра'],
-  ['profile', 'fa-regular fa-user', 'Профиль'],
+  ['profile', 'fa-solid fa-bars', 'Ещё'],
 ];
-// Разделы без кнопки в нижней панели — открываются из профиля.
+// Шапки разделов. У «Задач» и «Еды» — свои, внутри экрана.
+const HEADS = {
+  murmur: ['Мурмур', 'смотрим и играем вместе'],
+  budget: ['Бюджет', 'деньги на двоих'],
+  game: ['Игра', 'Послемирье'],
+  profile: ['Ещё', 'разделы и настройки'],
+  gacha: ['Гача', 'крутки, гаранты и отряды'],
+  serbian: ['Српски', 'сербский · у каждого свой прогресс'],
+};
+// Разделы без кнопки в нижней панели — открываются из «Ещё».
 const SUB_TABS = { gacha: 'profile', serbian: 'profile' };
 const isTab = (k) => TABS.some(([t]) => t === k) || k in SUB_TABS;
 
@@ -311,7 +321,6 @@ export default function App() {
   }
 
   // ---- основное приложение ----
-  // В «Задачах» колокольчик стоит в шапке самого экрана (см. TasksHead).
   const bell = (
     <button className="bell" onClick={openInbox} aria-label="Уведомления">
       <i className="fa-solid fa-bell" />
@@ -321,16 +330,14 @@ export default function App() {
   return (
     <div className="app">
       <OfflineBar />
-      <div className="topbar">
-        <div className="brand">
-          <Avatar email={me.email} avatar={me.avatar} size="lg" />
-          <div>
-            <h1>{me.name}</h1>
-            <div className="sub">задачи на двоих</div>
-          </div>
+      {HEADS[tab] && (
+        <div className="topbar">
+          <ScreenHead named title={HEADS[tab][0]} sub={HEADS[tab][1]} backLabel="Назад в «Ещё»"
+            onBack={tab in SUB_TABS ? () => setTab(SUB_TABS[tab]) : undefined}>
+            {bell}
+          </ScreenHead>
         </div>
-        {bell}
-      </div>
+      )}
 
       <main className="screen" key={tab}>
         <ErrorBoundary key={tab}>
@@ -341,20 +348,10 @@ export default function App() {
             calendarProjects={calendarProjects} onNew={() => setModal({})} bell={bell} />
         )}
         {tab === 'murmur' && <MurmurView items={murmur} me={me} users={users} userOf={userOf} />}
-        {tab === 'budget' && <BudgetView me={me} userOf={userOf} />}
+        {tab === 'budget' && <BudgetView me={me} userOf={userOf} bell={bell} />}
         {tab === 'game' && <GameView tasks={tasks} me={me} users={users} />}
-        {tab === 'gacha' && (
-          <>
-            <button type="button" className="btn btn-sm btn-ghost back-btn" onClick={() => setTab('profile')}><i className="fa-solid fa-arrow-left" /> Профиль</button>
-            <GachaView me={me} users={users} />
-          </>
-        )}
-        {tab === 'serbian' && (
-          <>
-            <button type="button" className="btn btn-sm btn-ghost back-btn" onClick={() => setTab('profile')}><i className="fa-solid fa-arrow-left" /> Профиль</button>
-            <SerbianView me={me} users={users} />
-          </>
-        )}
+        {tab === 'gacha' && <GachaView me={me} users={users} />}
+        {tab === 'serbian' && <SerbianView me={me} users={users} />}
         {tab === 'profile' && (
           <ProfileView
             tasks={tasks} me={me} users={users}
@@ -363,6 +360,7 @@ export default function App() {
             calendarProjects={calendarProjects} setCalendarProjects={setCalendarProjects}
             onOpenGacha={() => setTab('gacha')}
             onOpenSerbian={() => setTab('serbian')}
+            onOpenFood={() => { savePref('budgetFood', true); setTab('budget'); }}
           />
         )}
         </Suspense>

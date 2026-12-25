@@ -118,7 +118,7 @@ export function EventModal({ event, initial = {}, me, users, onClose }) {
       </div>
 
       {editing && (
-        <button className="btn btn-ghost btn-block" style={{ color: 'var(--bad)', marginTop: 4 }} onClick={remove}>
+        <button className="btn btn-ghost btn-block" style={{ color: 'var(--bad-text)', marginTop: 4 }} onClick={remove}>
           Удалить событие
         </button>
       )}

@@ -91,7 +91,7 @@ function WishCard({ w, me, archived, onOpen }) {
     unmarkWishGot(w.id).catch(reportError);
   };
   return (
-    <div className={`task wish-card ${archived ? 'got' : ''}`} style={{ borderLeftColor: t.color }} onClick={onOpen} role="button" tabIndex={0}
+    <div className={`task wish-card ${archived ? 'got' : ''}`} onClick={onOpen} role="button" tabIndex={0}
       onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); }}>
       <div className="wish-head">
         {w.image && <img className="wish-img" src={w.image} alt="" loading="lazy" referrerPolicy="no-referrer" />}
@@ -105,7 +105,7 @@ function WishCard({ w, me, archived, onOpen }) {
       </div>
       <div className="wish-foot">
         <Avatar email={w.ownerUid} />
-        <span className="chip" style={{ borderColor: t.color, color: t.color }}><i className={t.icon} /> {t.label}</span>
+        <span className="wish-type"><i className={t.icon} style={{ color: t.color }} /> {t.label}</span>
         {w.url && (
           <a className="chip as-btn" href={w.url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>
             <i className="fa-solid fa-arrow-up-right-from-square" /> {urlLabel(w.url)}
@@ -182,7 +182,7 @@ function WishSheet({ me, base, wish, defaults, onClose }) {
           {wish.status === 'got'
             ? <button className="btn" onClick={() => { unmarkWishGot(wish.id).catch(reportError); onClose(); }}>Вернуть в хотелки</button>
             : <button className="btn" onClick={() => { markWishGot(wish.id, me.uid).catch(reportError); onClose(); }}><i className="fa-solid fa-check" /> Добыто</button>}
-          <button className="btn btn-ghost" style={{ color: 'var(--bad)' }} onClick={remove}>Удалить</button>
+          <button className="btn btn-ghost" style={{ color: 'var(--bad-text)' }} onClick={remove}>Удалить</button>
         </div>
       )}
     </Sheet>
