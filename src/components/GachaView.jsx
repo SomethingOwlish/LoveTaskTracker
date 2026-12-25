@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Sheet, Seg, loadPref, savePref } from './Sheet';
 import { Avatar } from './Avatar';
+import { Tabs } from './ScreenHead';
 import { toast, toastError, reportError } from '../lib/toast';
 import {
   GAMES, GAME_KEYS, parseImportLink, classifyTops, avgPity, pityTone, manualTop, manualFiller, fmtTime, cmpPull, poolOf,
@@ -42,10 +43,9 @@ export function GachaView({ me, users }) {
 
   return (
     <div>
-      <Seg className="mb gc-games" value={game} onChange={setGame}
-        options={GAME_KEYS.map((k) => [k, <><i className={GAMES[k].icon} /> {GAMES[k].short}</>])} />
+      <Tabs value={game} onChange={setGame} options={GAME_KEYS.map((k) => [k, GAMES[k].short])} />
       <div className="row mb" style={{ alignItems: 'center' }}>
-        <Seg className="seg-sm" value={section} onChange={setSection} options={SECTIONS} />
+        <Seg className="seg-sm gc-sections" value={section} onChange={setSection} options={SECTIONS} />
         <div className="seg seg-sm" style={{ flex: 'none' }}>
           {users.map((u) => (
             <button key={u.uid} className={whoUid === u.uid ? 'on' : ''} onClick={() => setWho(u.uid)} aria-label={u.name} title={u.name}>
@@ -123,7 +123,7 @@ function PullsSection({ uid, game, mine, roster, save }) {
       <RecentCard uid={uid} game={game} mine={mine} sum={sum} />
 
       {mine && (
-        <div className="card gc-actions">
+        <div className="gc-actions">
           {busy ? (
             <div className="hint"><i className="fa-solid fa-spinner fa-spin" /> Загружаю историю… {busy}</div>
           ) : (
@@ -162,7 +162,7 @@ function PullsSection({ uid, game, mine, roster, save }) {
         const list = fifty ? fifty.list : (s.tops || []);
         const avg = avgPity(s.tops || []);
         return (
-          <div className="card gc-pool" key={k}>
+          <div className="gc-pool" key={k}>
             <div className="gc-pool-head">
               <h3>{P.label}</h3>
               <span className="hint">{s.total} {G.roll === 'молитва' ? 'молитв' : 'круток'}</span>
@@ -563,7 +563,7 @@ function CharCard({ game, c, onOpen }) {
   const left = matsLeft(c);
   const gaps = r.gaps.filter((g) => !g.key.startsWith('mat:')); // материалы — отдельной строкой
   return (
-    <div className={`card gc-char ${c.enka ? 'has-enka' : ''}`} onClick={onOpen}>
+    <div className={`gc-char ${c.enka ? 'has-enka' : ''}`} onClick={onOpen}>
       {c.enka?.icon && <img className="gc-char-img" src={c.enka.icon} alt="" loading="lazy" />}
       <div className="gc-pool-head">
         <h3>{c.name}{c.enka && <i className="fa-solid fa-id-card gc-enka-mark" title="Билд из Enka" />}</h3>
@@ -662,7 +662,7 @@ const StatRow = TalentRow;
 function TeamCard({ game, team, roster, onOpen }) {
   const r = useMemo(() => teamReport(game, team, roster), [game, team, roster]);
   return (
-    <div className="card gc-team" onClick={onOpen}>
+    <div className="gc-team" onClick={onOpen}>
       <div className="gc-pool-head"><h3>{team.name || 'Отряд'}</h3><span className="hint">{r.size}/4</span></div>
       <Readiness score={r.score} />
       <div className="gc-members">
@@ -856,7 +856,7 @@ function RecentCard({ uid, game, mine, sum }) {
     removeSession(uid, game, s, recent).then(() => { toast('Удалила'); setOpen(null); }, reportError);
   };
   return (
-    <div className="card gc-pool">
+    <div className="gc-pool">
       <div className="gc-pool-head"><h3>Последние крутки</h3></div>
       <div className="gc-tops">
         {recent.slice(0, 8).map((s) => (

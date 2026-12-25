@@ -325,7 +325,7 @@ export function MoodCalendar({ me, partner, legends }) {
 
 function LegendRow({ user, legend, onEdit }) {
   return (
-    <div className="card legend-row">
+    <div className="legend-row">
       <div className="row" style={{ alignItems: 'center', marginBottom: 8 }}>
         <span className="who"><Avatar email={user.email} avatar={user.avatar} /> {user.name}</span>
         {onEdit && <button className="btn btn-sm" style={{ flex: 'none' }} onClick={onEdit}><i className="fa-solid fa-pen" /> Изменить</button>}
@@ -363,7 +363,7 @@ function MoodDaySheet({ day, me, partner, idx, legends, onClose }) {
           onChange={(e) => setNote(e.target.value)} onBlur={saveNote} />
       </div>
       {marked && (
-        <button className="btn btn-ghost btn-sm" style={{ color: 'var(--bad)' }} onClick={() => { clearMood(me.uid, day); onClose(); }}>
+        <button className="btn btn-ghost btn-sm" style={{ color: 'var(--bad-text)' }} onClick={() => { clearMood(me.uid, day); onClose(); }}>
           Убрать отметку
         </button>
       )}

@@ -33,7 +33,7 @@ export function PushSettings({ me, prefs: saved }) {
   };
 
   return (
-    <div className="card push-card">
+    <div className="push-card">
       {!support.ok ? <p className="hint" style={{ margin: 0 }}>{support.reason}</p> : (
         <>
           <button type="button" className={`btn btn-block ${on ? '' : 'btn-accent'}`} disabled={busy} onClick={toggle}>

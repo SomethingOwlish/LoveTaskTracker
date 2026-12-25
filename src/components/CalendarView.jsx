@@ -52,7 +52,7 @@ function PlanCalendar({ tasks, me, users, onOpen, projectColors, calendarProject
     .sort((a, b) => a.start.localeCompare(b.start) || String(a.title).localeCompare(String(b.title))),
   [calEvents, legacy, fromKey, toKey]);
 
-  // Задачи — только из проектов, выбранных в профиле.
+  // Задачи — только из проектов, выбранных в «Ещё».
   const taskByDay = useMemo(() => {
     const map = {};
     calendarTasks(tasks, calendarProjects).forEach((t) => {
@@ -133,7 +133,7 @@ function PlanCalendar({ tasks, me, users, onOpen, projectColors, calendarProject
         })}
       </div>
       {calendarProjects.length === 0 && (
-        <p className="hint cal-hint">Здесь события. Задачи появятся, если выбрать проекты в Профиле → «Задачи в календаре».</p>
+        <p className="hint cal-hint">Здесь события. Задачи появятся, если выбрать проекты в разделе «Ещё» → «Задачи в календаре».</p>
       )}
 
       {selected && (

@@ -75,7 +75,21 @@ function statsFor(tasks, uid) {
   return { open, doneToday, doneWeek };
 }
 
-export function ProfileView({ tasks, me, users, theme, setTheme, accent, setAccent, projectColors, setProjectColor, pushPrefs, calendarProjects = [], setCalendarProjects, onOpenGacha, onOpenSerbian }) {
+// Настройка строкой; содержимое раскрывается по нажатию.
+function Setting({ icon, title, note, children }) {
+  return (
+    <details className="setting">
+      <summary className="link-row">
+        <i className={icon} />
+        <span><b>{title}</b>{note && <span className="dim">{note}</span>}</span>
+        <i className="fa-solid fa-chevron-down dim" />
+      </summary>
+      <div className="setting-body">{children}</div>
+    </details>
+  );
+}
+
+export function ProfileView({ tasks, me, users, theme, setTheme, accent, setAccent, projectColors, setProjectColor, pushPrefs, calendarProjects = [], setCalendarProjects, onOpenGacha, onOpenSerbian, onOpenFood }) {
   const [view, setView] = useState(me.uid); // чьи смотрим
   const who = users.find((u) => u.uid === view) || me;
   const s = statsFor(tasks, view);
@@ -85,20 +99,27 @@ export function ProfileView({ tasks, me, users, theme, setTheme, accent, setAcce
 
   return (
     <div>
-      <div className="seg" style={{ marginBottom: 16 }}>
+      <nav className="link-list" aria-label="Разделы">
+        {[
+          ['fa-solid fa-bowl-food', 'Еда', 'план недели, холодильник, покупки', onOpenFood],
+          ['fa-solid fa-language', 'Сербский', 'уроки, повторение слов, правила, видео', onOpenSerbian],
+          ['fa-solid fa-star', 'Гача', 'крутки, гаранты, план развития и отряды', onOpenGacha],
+        ].map(([icon, name, about, open]) => (
+          <button key={name} type="button" className="link-row" onClick={open}>
+            <i className={icon} />
+            <span><b>{name}</b><span className="dim">{about}</span></span>
+            <i className="fa-solid fa-chevron-right dim" />
+          </button>
+        ))}
+      </nav>
+
+      <div className="section-title">Мы</div>
+      <div className="seg">
         {users.map((u) => (
-          <button key={u.uid} className={view === u.uid ? 'on' : ''} onClick={() => setView(u.uid)}>
+          <button key={u.uid} type="button" className={view === u.uid ? 'on' : ''} aria-pressed={view === u.uid} onClick={() => setView(u.uid)}>
             <Avatar email={u.email} avatar={u.avatar} /> {u.name}
           </button>
         ))}
-      </div>
-
-      <div className="profile-hero">
-        <Avatar email={who.email} avatar={who.avatar} size="xl" />
-        <div>
-          <div className="name">{who.name}</div>
-          <div className="mail">{who.email}</div>
-        </div>
       </div>
 
       <div className="stats">
@@ -116,31 +137,10 @@ export function ProfileView({ tasks, me, users, theme, setTheme, accent, setAcce
         </>
       )}
 
-      {view === me.uid && onOpenGacha && (
-        <button type="button" className="card profile-link" onClick={onOpenGacha}>
-          <i className="fa-solid fa-star" />
-          <span><b>Гача</b><span className="dim">крутки, гаранты, план развития и отряды</span></span>
-          <i className="fa-solid fa-chevron-right dim" />
-        </button>
-      )}
-
-      {view === me.uid && onOpenSerbian && (
-        <button type="button" className="card profile-link" onClick={onOpenSerbian}>
-          <i className="fa-solid fa-language" />
-          <span><b>Сербский</b><span className="dim">уроки, повторение слов, правила, диалоги и видео</span></span>
-          <i className="fa-solid fa-chevron-right dim" />
-        </button>
-      )}
-
       {view === me.uid && (
         <>
-          <div className="section-title">Уведомления на телефон</div>
-          <PushSettings me={me} prefs={pushPrefs} />
-
-          <div className="section-title">Шаги с iPhone</div>
-          <StepsSettings me={me} />
-
-          <div className="section-title">Тема</div>
+          <div className="section-title">Настройки</div>
+          <Setting icon="fa-solid fa-palette" title="Оформление" note={THEMES.find((t) => t.id === theme)?.name}>
           <div className="theme-pick">
             {THEMES.map((t) => (
               <button key={t.id} type="button" className={`opt ${theme === t.id ? 'on' : ''}`} onClick={() => setTheme(t.id)}>
@@ -150,7 +150,7 @@ export function ProfileView({ tasks, me, users, theme, setTheme, accent, setAcce
             ))}
           </div>
 
-          <div className="section-title">Акцент</div>
+            <div className="set-label">Акцент</div>
           <div className="swatches">
             {(ACCENTS[theme] || []).map((a) => (
               <span
@@ -170,23 +170,19 @@ export function ProfileView({ tasks, me, users, theme, setTheme, accent, setAcce
               <input type="color" value={accent} onChange={(e) => setAccent(e.target.value)} />
             </label>
           </div>
-
-          <div className="section-title">Цвета проектов</div>
+          </Setting>
+          <Setting icon="fa-solid fa-tags" title="Проекты" note="цвета и показ в календаре">
+            <div className="set-label">Цвета</div>
           {myProjects.length === 0 && <p style={{ color: 'var(--text-dim)', fontSize: 13 }}>Появятся, когда заведёшь проекты в задачах.</p>}
           {myProjects.map((p) => (
-            <div key={p} style={{ marginBottom: 10 }}>
-              <div
-                className="row"
-                style={{ alignItems: 'center', cursor: 'pointer' }}
-                onClick={() => setEditProj(editProj === p ? null : p)}
-              >
-                <span style={{ width: 16, height: 16, borderRadius: 4, flex: 'none', background: projectColors[p] || 'var(--text-dim)', border: '1px solid var(--border)' }} />
-                <span className="chip project" style={{ flex: 'none' }}>{p}</span>
-                <span className="spacer" style={{ flex: 1 }} />
-                <span style={{ color: 'var(--text-dim)', fontSize: 12 }}>{editProj === p ? 'скрыть' : 'изменить'}</span>
-              </div>
+            <div key={p}>
+              <button type="button" className="proj-row" aria-expanded={editProj === p} onClick={() => setEditProj(editProj === p ? null : p)}>
+                <span className="dot" style={{ background: projectColors[p] || 'var(--text-dim)' }} />
+                <span>{p}</span>
+                <span className="hint">{editProj === p ? 'скрыть' : 'изменить'}</span>
+              </button>
               {editProj === p && (
-                <div className="swatches" style={{ marginTop: 8 }}>
+                <div className="swatches" style={{ margin: '4px 0 12px' }}>
                   {PROJECT_PALETTE.map((c) => (
                     <span key={c} className={`swatch ${projectColors[p] === c ? 'on' : ''}`} style={{ background: c }} onClick={() => setProjectColor(p, c)} />
                   ))}
@@ -203,7 +199,7 @@ export function ProfileView({ tasks, me, users, theme, setTheme, accent, setAcce
             </div>
           ))}
 
-          <div className="section-title">Задачи в календаре</div>
+            <div className="set-label">Задачи в календаре</div>
           <p className="hint" style={{ marginTop: -4 }}>В календаре — события. Задачи со сроком попадают туда только из отмеченных проектов (у каждого свой выбор).</p>
           {myProjects.length === 0
             ? <p style={{ color: 'var(--text-dim)', fontSize: 13 }}>Проектов пока нет.</p>
@@ -222,9 +218,16 @@ export function ProfileView({ tasks, me, users, theme, setTheme, accent, setAcce
                 })}
               </div>
             )}
+          </Setting>
+          <Setting icon="fa-solid fa-bell" title="Уведомления на телефон">
+            <PushSettings me={me} prefs={pushPrefs} />
+          </Setting>
+          <Setting icon="fa-solid fa-shoe-prints" title="Шаги с iPhone" note="монеты в игре">
+            <StepsSettings me={me} />
+          </Setting>
 
           <button className="btn btn-ghost btn-block" style={{ marginTop: 28, color: 'var(--text-dim)' }} onClick={() => signOut(auth)}>
-            Выйти
+            Выйти · {me.email}
           </button>
         </>
       )}

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { reportError } from '../lib/toast';
 import { Sheet, Seg, Switch, loadPref, savePref } from './Sheet';
 import { Avatar } from './Avatar';
+import { Tabs } from './ScreenHead';
 import {
   subscribeWallets, subscribeTxRange, subscribePlanned, subscribeProjectTx, subscribeProjects,
   subscribeReceipts, subscribeAllReceipts, fetchTx, fetchReceipt,
@@ -48,7 +49,7 @@ export function periodTitle(p) {
   return `${fmtDate(p.from)} — ${fmtDate(new Date(p.to.getTime() - 1))}`;
 }
 
-export function BudgetView({ me, userOf }) {
+export function BudgetView({ me, userOf, bell }) {
   const [wallets, setWallets] = useState([]);
   const [monthTx, setMonthTx] = useState([]);
   const [planned, setPlanned] = useState([]);
@@ -130,11 +131,11 @@ export function BudgetView({ me, userOf }) {
     openProject: setProjectOpen,
   };
 
-  if (food) return <FoodView me={me} onBack={() => openFood(false)} />;
+  if (food) return <FoodView me={me} bell={bell} onBack={() => openFood(false)} />;
 
   return (
     <div>
-      <Seg value={tab} onChange={setTab} className="mb"
+      <Tabs value={tab} onChange={setTab}
         options={[['overview', 'Обзор'], ['ops', 'Операции'], ['plan', 'План'], ['projects', 'Проекты'], ['wish', 'Вишлист']]} />
 
       {tab === 'overview' && <Overview ctx={ctx} newReceipts={newReceipts} />}
@@ -337,13 +338,13 @@ function Overview({ ctx, newReceipts }) {
 
   return (
     <div>
-      <div className="card budget-hero">
+      <div className="budget-hero">
         <div className="l">Всего во всех кошельках{multiCur ? ' (по курсу)' : ''}</div>
         <div className="n">{multiCur ? '≈ ' : ''}{fmtB(total)}</div>
       </div>
 
       {mp.plan > 0 && (
-        <div className="card month-plan">
+        <div className="month-plan">
           <div className="mp-row"><span>Доход за месяц</span><Money value={mp.income} type="income" /></div>
           <div className="mp-row"><span>Расходы месяца</span><Money value={mp.plan} type="expense" /></div>
           {mp.parts.planned > 0 && <div className="mp-row mp-sub"><span>платежи по плану</span><span>{fmtB(mp.parts.planned)}</span></div>}
@@ -577,8 +578,8 @@ function Projects({ ctx }) {
         const bal = t.income - t.expense;
         const pct = p.target ? Math.min(100, (t.expense / p.target) * 100) : null;
         return (
-          <button key={p.id} type="button" className="task project-card" style={{ borderLeftColor: p.color || 'var(--accent)' }} onClick={() => ctx.openProject(p)}>
-            <div className="task-top"><h3>{p.name}</h3><Money value={bal} type={bal < 0 ? 'expense' : 'income'} /></div>
+          <button key={p.id} type="button" className="task project-card" onClick={() => ctx.openProject(p)}>
+            <div className="task-top"><span className="dot" style={{ background: p.color || 'var(--accent)' }} /><h3>{p.name}</h3><Money value={bal} type={bal < 0 ? 'expense' : 'income'} /></div>
             {p.note && <p className="desc">{p.note}</p>}
             <div className="task-meta">
               <span>Пришло <Money value={t.income} type="income" /></span>
@@ -624,7 +625,7 @@ function ProjectSheet({ ctx, project, onClose }) {
         {project && (
           <div className="row">
             <button className="btn" onClick={() => { saveProject(project.id, { archived: !project.archived }); onClose(); }}>{project.archived ? 'Вернуть из архива' : 'В архив'}</button>
-            <button className="btn btn-ghost" style={{ color: 'var(--bad)' }} onClick={() => {
+            <button className="btn btn-ghost" style={{ color: 'var(--bad-text)' }} onClick={() => {
               if (confirm('Удалить проект? Его операции останутся в бюджете.')) { deleteProject(project.id); onClose(); }
             }}>Удалить</button>
           </div>
@@ -1065,7 +1066,7 @@ function TxSheet({ ctx, tx, initial = {}, onClose }) {
       {tx && (
         <div className="row" style={{ marginTop: 6 }}>
           {tx.planned && <button className="btn" onClick={() => { commitPlanned(tx, ctx.known); onClose(); }}><i className="fa-solid fa-check" /> Провести сегодня</button>}
-          <button className="btn btn-ghost" style={{ color: 'var(--bad)' }} onClick={() => { if (confirm('Удалить операцию?')) { deleteTx(tx, ctx.known); onClose(); } }}>Удалить</button>
+          <button className="btn btn-ghost" style={{ color: 'var(--bad-text)' }} onClick={() => { if (confirm('Удалить операцию?')) { deleteTx(tx, ctx.known); onClose(); } }}>Удалить</button>
         </div>
       )}
       {tx && <p className="hint">Добавил(а): {ctx.userOf(tx.authorUid)?.name}</p>}
@@ -1123,7 +1124,7 @@ function ReceiptsSheet({ ctx, onClose }) {
                     if (tx) { ctx.openTx(tx); onClose(); }
                   }}>Операция</button>
                   : <button className="btn btn-sm btn-accent" onClick={() => { ctx.openTx(null, receiptInitial(r)); onClose(); }}>Разобрать</button>}
-                <button className="btn btn-sm btn-ghost" style={{ flex: 'none', color: 'var(--bad)' }}
+                <button className="btn btn-sm btn-ghost" style={{ flex: 'none', color: 'var(--bad-text)' }}
                   onClick={() => { if (confirm('Удалить фото чека?')) deleteReceipt(r); }}>Удалить</button>
               </div>
             </div>

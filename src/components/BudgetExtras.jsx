@@ -136,7 +136,7 @@ function RecurringSheet({ ctx, rec, onClose }) {
       {rec && (
         <div className="row" style={{ marginTop: 6 }}>
           <button className="btn" onClick={() => setActive((v) => !v)}>{active ? 'Поставить на паузу' : 'Возобновить'}</button>
-          <button className="btn btn-ghost" style={{ color: 'var(--bad)' }} onClick={remove}>Удалить</button>
+          <button className="btn btn-ghost" style={{ color: 'var(--bad-text)' }} onClick={remove}>Удалить</button>
         </div>
       )}
     </Sheet>

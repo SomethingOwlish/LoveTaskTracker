@@ -8,6 +8,7 @@ import { subscribeProgress, subscribeCards, award, saveCards, saveSettings } fro
 import { PACKS, COMING, loadPacks } from '../../serbian/packs/index.js';
 import { Seg, Sheet, Switch, loadPref, savePref } from '../Sheet';
 import { Avatar } from '../Avatar';
+import { Tabs } from '../ScreenHead';
 import { Bar, useAutoplay } from './parts';
 import { LessonScreen } from './Lesson';
 import { ReviewScreen, ReviewCard } from './Review';
@@ -104,25 +105,20 @@ export function SerbianView({ me, users }) {
 
   return (
     <div className="sr">
-      <div className="sr-head">
-        <div>
-          <h2 className="sr-title">Српски <span>· Srpski</span></h2>
-          <div className="hint">сербский · у каждого свой прогресс</div>
-        </div>
-        <button type="button" className="icon-btn" onClick={() => setSettings(true)} aria-label="Настройки сербского"><i className="fa-solid fa-sliders" /></button>
-      </div>
-
       <div className="stats sr-stats">
         <div className="stat"><div className="n">{streak}</div><div className="l">дней подряд</div></div>
         <div className="stat"><div className="n">{progress.points || 0}</div><div className="l">баллов</div></div>
         <div className="stat"><div className="n">{Object.keys(cards).length}</div><div className="l">слов в памяти</div></div>
       </div>
       <div className="sr-goal">
-        <div className="sr-goal-row"><span>Цель дня</span><span className="hint">{today} / {goal}</span></div>
+        <div className="sr-goal-row">
+          <span>Цель дня</span><span className="hint">{today} / {goal}</span>
+          <button type="button" className="icon-btn" onClick={() => setSettings(true)} aria-label="Настройки сербского"><i className="fa-solid fa-sliders" /></button>
+        </div>
         <Bar value={today} max={goal} />
       </div>
 
-      <Seg value={tab} onChange={setTab} className="sr-tabs" options={[
+      <Tabs value={tab} onChange={setTab} options={[
         ['path', 'Уроки'], ['grammar', 'Правила'], ['review', 'Повтор'], ['dict', 'Словарь'], ['video', 'Видео'], ['talk', 'Вдвоём'],
       ]} />
 
@@ -189,7 +185,7 @@ function Grammar({ packs, pack, done, onPack, onOpen, onDrill, drilledToday }) {
   const packDone = rules.filter((r) => done[r.lesson.id]).length;
   return (
     <>
-      <div className="card sr-drill">
+      <div className="sr-drill">
         <div>
           <b>Смешанная тренировка</b>
           <div className="hint">
@@ -214,7 +210,7 @@ function Grammar({ packs, pack, done, onPack, onOpen, onDrill, drilledToday }) {
         <span className="hint">{packDone} / {rules.length} пройдено</span>
       </div>
       <p className="hint">Нажми на правило: сначала объяснение с примерами, потом упражнения с автопроверкой.</p>
-      <div className="card sr-lessons sr-rules">
+      <div className="sr-lessons sr-rules">
         {rules.map(({ module: m, lesson: l }) => {
           const ok = !!done[l.id];
           return (
@@ -239,7 +235,7 @@ function Module({ m, states, nextId, onOpen }) {
   const [open, setOpen] = useState(hasNext);
   useEffect(() => { if (hasNext) setOpen(true); }, [hasNext]);
   return (
-    <div className="card sr-module">
+    <div className="sr-module">
       <button type="button" className="sr-module-head" onClick={() => setOpen(!open)} aria-expanded={open}>
         <span>
           <b>{m.title}</b>
@@ -295,7 +291,7 @@ function ReviewForecast({ cards }) {
 
 function Partner({ partner, pp, me, progress }) {
   return (
-    <div className="card sr-partner">
+    <div className="sr-partner">
       <div className="sr-partner-row">
         <Avatar email={me.email} avatar={me.avatar} />
         <span><b>{me.name}</b><span className="hint">{liveStreak(progress)} дн. · сегодня {todayPts(progress)} · всего {progress.points || 0}</span></span>

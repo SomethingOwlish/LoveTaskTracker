@@ -90,7 +90,7 @@ export function ReviewCard({ cards, words, onStart }) {
   const due = dueCards(cards).filter((k) => words.has(k)).length;
   const st = memoryStats(cards);
   return (
-    <button type="button" className="card sr-review-card" onClick={onStart} disabled={!due}>
+    <button type="button" className="sr-review-card" onClick={onStart} disabled={!due}>
       <span className="sr-review-ico"><i className="fa-solid fa-rotate-left" /></span>
       <span className="sr-review-main">
         <b>{due ? `Повторение: ${Math.min(due, LIMIT)} ${due > LIMIT ? `из ${due} ` : ''}ждут` : 'Повторять пока нечего'}</b>

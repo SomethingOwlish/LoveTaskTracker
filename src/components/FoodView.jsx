@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { reportError, toast } from '../lib/toast';
-import { Sheet, Seg, loadPref, savePref } from './Sheet';
+import { Sheet, loadPref, savePref } from './Sheet';
 import { Avatar } from './Avatar';
+import { ScreenHead, Tabs } from './ScreenHead';
 import { ALLOWED_EMAILS, USERS } from '../config';
 import { fmtCur } from '../lib/currency';
 import { parseMoney, uid6 } from '../lib/util';
@@ -22,7 +23,7 @@ const eaten = (ts) => (msOf(ts) ? `ели ${agoLabel(ts)}` : agoLabel(ts));
 
 /* ---------- Еда: план недели, холодильник, рецепты, покупки ---------- */
 
-export function FoodView({ me, onBack }) {
+export function FoodView({ me, onBack, bell }) {
   const week = weekKey();
   const [plan, setPlan] = useState(undefined);
   const [pantry, setPantry] = useState({});
@@ -67,12 +68,9 @@ export function FoodView({ me, onBack }) {
 
   return (
     <div>
-      <div className="row food-head">
-        <button className="btn btn-ghost btn-sm" style={{ flex: 'none' }} onClick={onBack}><i className="fa-solid fa-chevron-left" /> Бюджет</button>
-        <h2 className="food-title"><i className="fa-solid fa-bowl-food" /> Еда</h2>
-      </div>
-      <Seg value={tab} onChange={setTab} className="mb"
-        options={[['week', 'Неделя'], ['fridge', 'Дома'], ['recipes', 'Рецепты'], ['shop', `Купить${list.items.length ? ` ${list.items.length}` : ''}`]]} />
+      <ScreenHead named title="Еда" sub="план недели, холодильник, покупки" onBack={onBack} backLabel="Назад в «Бюджет»">{bell}</ScreenHead>
+      <Tabs value={tab} onChange={setTab}
+        options={[['week', 'Неделя'], ['fridge', 'Дома'], ['recipes', 'Рецепты'], ['shop', <>Купить{list.items.length ? <span className="tab-n">{list.items.length}</span> : null}</>]]} />
 
       {plan === undefined && <div className="empty"><i className="fa-solid fa-spinner fa-spin" /></div>}
       {plan !== undefined && tab === 'week' && <WeekTab ctx={ctx} />}
@@ -302,7 +300,7 @@ function RecipeSheet({ ctx, recipe: r, onClose }) {
       {r.own && (
         <div className="row">
           <button className="btn" onClick={() => setEditing(true)}><i className="fa-solid fa-pen" /> Изменить</button>
-          <button className="btn btn-ghost" style={{ color: 'var(--bad)' }} onClick={() => {
+          <button className="btn btn-ghost" style={{ color: 'var(--bad-text)' }} onClick={() => {
             if (!confirm('Удалить рецепт?')) return;
             deleteOwnRecipe(r.id).catch(reportError); onClose();
           }}>Удалить</button>

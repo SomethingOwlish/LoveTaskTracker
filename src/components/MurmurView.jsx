@@ -5,6 +5,7 @@ import {
   hasSeasons, seriesProgress, progressLabel, watchedIn, toggleEpisode, toggleSeason, watchedUpTo, fmtEp,
 } from '../lib/seasons';
 import { Avatar } from './Avatar';
+import { Tabs } from './ScreenHead';
 import { Sheet, Seg, loadPref, savePref } from './Sheet';
 import { tsMs, fmtDate, toDate } from '../lib/util';
 import {
@@ -117,13 +118,8 @@ export function MurmurView({ items: liveItems, me, users, userOf }) {
 
   return (
     <div>
-      <div className="seg mb">
-        {Object.entries(MURMUR_KINDS).map(([k, v]) => (
-          <button key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>
-            <i className={v.icon} /> {v.label}{counts[k] ? <span className="seg-count">{counts[k]}</span> : null}
-          </button>
-        ))}
-      </div>
+      <Tabs value={kind} onChange={setKind}
+        options={Object.entries(MURMUR_KINDS).map(([k, v]) => [k, <>{v.label}{counts[k] ? <span className="tab-n">{counts[k]}</span> : null}</>])} />
 
       <div className="quick-add">
         <span className="qa-who static"><i className={K.icon} /></span>
@@ -350,7 +346,7 @@ function EditSheet({ item, me, onClose }) {
         {item.status === 'done' && (
           <button className="btn" onClick={() => { if (confirm('Вернуть в «Хотим»? Оценки сбросятся.')) { unwatchMurmur(item); onClose(); } }}>Вернуть в «Хотим»</button>
         )}
-        <button className="btn btn-ghost" style={{ color: 'var(--bad)' }}
+        <button className="btn btn-ghost" style={{ color: 'var(--bad-text)' }}
           onClick={() => { if (confirm('Удалить из списка?')) { deleteMurmur(item.id); onClose(); } }}>Удалить</button>
       </div>
     </Sheet>

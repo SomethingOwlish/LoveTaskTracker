@@ -6,6 +6,9 @@
    ============================================================ */
 
 :root {
+  /* цвета темы, осветлённые до читаемых на тексте */
+  --accent-text: color-mix(in srgb, var(--accent) 60%, var(--text));
+  --bad-text: color-mix(in srgb, var(--bad) 65%, var(--text));
   --radius: 14px;
   --radius-sm: 9px;
   --maxw: 520px;

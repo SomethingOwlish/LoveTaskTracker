@@ -3,7 +3,8 @@ import { reportError } from '../lib/toast';
 import { TaskCard } from './TaskCard';
 import { MatrixView } from './MatrixView';
 import { Avatar } from './Avatar';
-import { Seg, loadPref, savePref } from './Sheet';
+import { loadPref, savePref } from './Sheet';
+import { ScreenHead, Tabs } from './ScreenHead';
 import { MoodTodayWidget } from './Mood';
 import { groupToday } from '../lib/today';
 import { isActive, isClosed, projectsOf, endOfToday, fmtDate, fmtWeekday } from '../lib/util';
@@ -38,11 +39,10 @@ export function TasksView({ tasks, me, users, userOf, onOpen, onNew, projectColo
     <div>
       <TasksHead groups={groups} scope={scope} setScope={isToday ? setScope : null} bell={bell} />
 
-      <Seg
+      <Tabs
         value={mode}
         onChange={setMode}
         options={[['today', 'Сегодня'], ['list', 'Все'], ['matrix', 'Матрица'], ['calendar', 'Календарь']]}
-        className="tasks-seg"
       />
 
       {/* пакетное редактирование — только на компьютере */}
@@ -274,24 +274,19 @@ function QuickAdd({ me, partner, deadline, projects = [], pinned = false, hidden
 /* ---------- Сегодня ---------- */
 // Шапка всех вкладок «Задач»: дата, прогресс дня и колокольчик одной строкой.
 // «Мои / Наши» — только на «Сегодня» (setScope), у других вкладок свои фильтры.
-// Общую шапку с именем здесь прячет CSS (.app:has(.today-head)).
 function TasksHead({ groups, scope, setScope, bell }) {
   const now = new Date();
   const done = groups.done.length;
   const all = groups.overdue.length + groups.today.length + done;
   return (
     <>
-      <div className="today-head">
-        <div className="today-when">
-          <h1 className="today-date">{fmtDate(now)}</h1>
-          <div className="today-sub">{fmtWeekday(now)} · {all ? `${done} из ${all} готово` : 'план пуст'}</div>
-        </div>
+      <ScreenHead title={fmtDate(now)} sub={`${fmtWeekday(now)} · ${all ? `${done} из ${all} готово` : 'план пуст'}`}>
         {setScope && <div className="seg seg-sm">
           <button type="button" className={scope === 'mine' ? 'on' : ''} aria-pressed={scope === 'mine'} onClick={() => setScope('mine')}>Мои</button>
           <button type="button" className={scope === 'all' ? 'on' : ''} aria-pressed={scope === 'all'} onClick={() => setScope('all')}>Наши</button>
         </div>}
         {bell}
-      </div>
+      </ScreenHead>
       <div className="progress today-progress" role="progressbar" aria-label="Прогресс дня" aria-valuemin={0} aria-valuemax={all} aria-valuenow={done}>
         <span style={{ width: `${all ? (done / all) * 100 : 0}%` }} />
       </div>
@@ -304,7 +299,7 @@ function TodayList({ groups, me, partner, userOf, onOpen, projectColors, moods, 
   const { overdue, today, review, done } = groups;
   useBulkOrder([...overdue, ...review, ...today, ...done].map((t) => t.id));
   const ids = (l) => l.map((t) => t.id);
-  const card = (t) => <TaskCard key={t.id} task={t} me={me} userOf={userOf} onOpen={onOpen} projectColors={projectColors} compact />;
+  const card = (t) => <TaskCard key={t.id} task={t} me={me} userOf={userOf} onOpen={onOpen} projectColors={projectColors} />;
 
   return (
     <div className="today-list">
@@ -392,7 +387,7 @@ function AllList({ tasks, me, userOf, onOpen, projectColors }) {
       ) : (
         <>
           <div className="bulk-all"><SelectGroup ids={list.map((t) => t.id)} /></div>
-          {list.map((t) => <TaskCard key={t.id} task={t} me={me} userOf={userOf} onOpen={onOpen} projectColors={projectColors} />)}
+          {list.map((t) => <TaskCard key={t.id} task={t} me={me} userOf={userOf} onOpen={onOpen} projectColors={projectColors} full />)}
         </>
       )}
       {filter === 'done' && closed && closed.length >= 100 && <p className="hint" style={{ textAlign: 'center' }}>Показаны последние 100 закрытых.</p>}

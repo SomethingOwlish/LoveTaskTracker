@@ -41,7 +41,7 @@ function TagEditor({ value, onChange, placeholder, kind, suggestions = [], predi
       />
       {guess.length > 0 && (
         <div className="chips" style={{ marginTop: 8 }}>
-          <span style={{ fontSize: 11, color: 'var(--text-dim)' }}><i className="fa-solid fa-wand-magic-sparkles" /> подходит:</span>
+          <span style={{ fontSize: 12, color: 'var(--text-dim)' }}><i className="fa-solid fa-wand-magic-sparkles" /> подходит:</span>
           {guess.map((s) => (
             <button type="button" key={s} className={`chip ${kind} guess`} onClick={() => add(s)}>
               {kind === 'project' ? s : '#' + s} +
@@ -51,7 +51,7 @@ function TagEditor({ value, onChange, placeholder, kind, suggestions = [], predi
       )}
       {avail.length > 0 && (
         <div className="chips" style={{ marginTop: 8 }}>
-          <span style={{ fontSize: 11, color: 'var(--text-dim)' }}>есть:</span>
+          <span style={{ fontSize: 12, color: 'var(--text-dim)' }}>есть:</span>
           {avail.map((s) => (
             <button type="button" key={s} className={`chip ${kind}`} style={{ opacity: 0.7, cursor: 'pointer' }} onClick={() => add(s)}>
               {kind === 'project' ? s : '#' + s} +
@@ -380,7 +380,7 @@ export function TaskModal({ task, me, users, userOf, onClose, projectSuggestions
             {(task.status === 'done' || task.status === 'approved')
               ? <button className="btn" onClick={() => act(reopenTask(task))}>Вернуть в работу</button>
               : <button className="btn" onClick={() => { completeWithUndo(task); onClose(); }}>Выполнено</button>}
-            <button className="btn btn-ghost" style={{ flex: 'none', color: 'var(--bad)' }}
+            <button className="btn btn-ghost" style={{ flex: 'none', color: 'var(--bad-text)' }}
               onClick={() => { deleteWithUndo(task); onClose(); }}>
               Удалить
             </button>
