@@ -6,6 +6,7 @@ import {
 import { browserVoice, onVoices, loadAudioIndex } from '../../lib/tts';
 import { subscribeProgress, subscribeCards, award, saveCards, saveSettings } from '../../lib/serbianDb';
 import { PACKS, COMING, loadPacks } from '../../serbian/packs/index.js';
+import BOOKS from '../../serbian/textbooks.json';
 import { Seg, Sheet, Switch, loadPref, savePref } from '../Sheet';
 import { Avatar } from '../Avatar';
 import { Tabs } from '../ScreenHead';
@@ -119,7 +120,7 @@ export function SerbianView({ me, users }) {
       </div>
 
       <Tabs value={tab} onChange={setTab} options={[
-        ['path', 'Уроки'], ['grammar', 'Правила'], ['review', 'Повтор'], ['dict', 'Словарь'], ['video', 'Видео'], ['talk', 'Вдвоём'],
+        ['path', 'Уроки'], ['grammar', 'Правила'], ['book', 'Учебники'], ['review', 'Повтор'], ['dict', 'Словарь'], ['video', 'Видео'], ['talk', 'Вдвоём'],
       ]} />
 
       <VoiceHint />
@@ -154,6 +155,7 @@ export function SerbianView({ me, users }) {
         <Grammar packs={packs} pack={pack} done={done} onPack={setPackId} onOpen={startLesson} onDrill={startDrill}
           drilledToday={progress.drillDay === dayKeyOf()} />
       )}
+      {tab === 'book' && <Textbooks packs={packs} done={done} onOpen={startLesson} />}
       {tab === 'review' && (
         <>
           <ReviewCard cards={cards} words={words} onStart={() => setReviewing(true)} />
@@ -229,6 +231,67 @@ function Grammar({ packs, pack, done, onPack, onOpen, onDrill, drilledToday }) {
   );
 }
 
+function LessonRow({ l, st, next = false, from = '', onOpen }) {
+  return (
+    <button type="button" className={`sr-lrow ${st || ''} ${next ? 'next' : ''}`} onClick={() => onOpen(l)}>
+      <span className="sr-ldot">{st === 'done' ? <i className="fa-solid fa-check" /> : <i className={TYPE[l.type][0]} />}</span>
+      <span className="sr-lmain">
+        <span>{l.title}</span>
+        <span className="hint">{from && `${from} · `}{TYPE[l.type][1]}{l.words ? ` · ${l.words.length} слов` : ''}{l.exercises ? ` · ${l.exercises.length} заданий` : ''}</span>
+      </span>
+      <span className="hint">{st === 'done' ? 'повторить' : `+${POINTS[l.type]}`}</span>
+    </button>
+  );
+}
+
+// Указатель: урок бумажного учебника → наши правила и слова на ту же тему.
+function Textbooks({ packs, done, onOpen }) {
+  const [bookId, setBookIdState] = useState(() => loadPref('srBook', BOOKS[0].id));
+  const setBookId = (b) => { setBookIdState(b); savePref('srBook', b); };
+  const [openN, setOpenNState] = useState(() => loadPref('srBookOpen', ''));
+  const setOpenN = (k) => { setOpenNState(k); savePref('srBookOpen', k); };
+  const book = BOOKS.find((b) => b.id === bookId) || BOOKS[0];
+  const byId = useMemo(() => new Map(packs.flatMap((p) => allLessons(p)
+    .map((l) => [l.id, { l, from: PACKS.find((x) => x.id === p.id)?.short || p.title }]))), [packs]);
+  return (
+    <>
+      <div className="chips sr-chips">
+        {BOOKS.map((b) => (
+          <button key={b.id} type="button" className={`pill ${b.id === book.id ? 'on' : ''}`} onClick={() => setBookId(b.id)}>{b.short}</button>
+        ))}
+      </div>
+      <div className="sr-pack-head"><b>{book.title}</b></div>
+      <p className="hint">{book.by}. Открой урок, который проходишь по книге: внутри правила и слова курса на ту же тему.</p>
+      {book.lessons.map((t) => {
+        const key = `${book.id}-${t.n}`;
+        const open = openN === key;
+        const groups = [['Правила', t.rules], ['Слова', t.words]]
+          .map(([name, list]) => [name, list.map((id) => byId.get(id)).filter(Boolean)]).filter(([, list]) => list.length);
+        const all = groups.flatMap(([, list]) => list);
+        return (
+          <div key={key} className="sr-module">
+            <button type="button" className="sr-module-head" onClick={() => setOpenN(open ? '' : key)} aria-expanded={open}>
+              <span>
+                <b>{book.unit} {t.n}. {t.title}</b>
+                <span className="hint">пройдено {all.filter(({ l }) => done[l.id]).length} / {all.length}</span>
+              </span>
+              <i className={`fa-solid fa-chevron-${open ? 'up' : 'down'}`} />
+            </button>
+            {open && groups.map(([name, list]) => (
+              <div key={name}>
+                <div className="hint sr-book-group">{name}</div>
+                <div className="sr-lessons">
+                  {list.map(({ l, from }) => <LessonRow key={l.id} l={l} st={done[l.id] ? 'done' : ''} from={from} onOpen={onOpen} />)}
+                </div>
+              </div>
+            ))}
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
 function Module({ m, states, nextId, onOpen }) {
   const hasNext = m.lessons.some((l) => l.id === nextId);
   const doneN = m.lessons.filter((l) => states[l.id] === 'done').length;
@@ -245,19 +308,7 @@ function Module({ m, states, nextId, onOpen }) {
       </button>
       {open && (
         <div className="sr-lessons">
-          {m.lessons.map((l) => {
-            const st = states[l.id];
-            return (
-              <button key={l.id} type="button" className={`sr-lrow ${st} ${l.id === nextId ? 'next' : ''}`} onClick={() => onOpen(l)}>
-                <span className="sr-ldot">{st === 'done' ? <i className="fa-solid fa-check" /> : <i className={TYPE[l.type][0]} />}</span>
-                <span className="sr-lmain">
-                  <span>{l.title}</span>
-                  <span className="hint">{TYPE[l.type][1]}{l.words ? ` · ${l.words.length} слов` : ''}{l.exercises ? ` · ${l.exercises.length} заданий` : ''}</span>
-                </span>
-                <span className="hint">{st === 'done' ? 'повторить' : `+${POINTS[l.type]}`}</span>
-              </button>
-            );
-          })}
+          {m.lessons.map((l) => <LessonRow key={l.id} l={l} st={states[l.id]} next={l.id === nextId} onOpen={onOpen} />)}
         </div>
       )}
     </div>
