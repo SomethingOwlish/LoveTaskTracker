@@ -84,3 +84,20 @@ describe('паки сербского', () => {
     });
   });
 });
+
+describe('указатель по учебникам', () => {
+  const books = JSON.parse(readFileSync(join(dir, '../textbooks.json'), 'utf8'));
+  const type = new Map(packs.flatMap((p) => p.modules.flatMap((m) => m.lessons.map((l) => [l.id, l.type]))));
+  it('ссылки ведут на существующие уроки нужного типа', () => {
+    const errs = [];
+    books.forEach((b) => b.lessons.forEach((t, i) => {
+      const at = `${b.id}-${t.n}`;
+      if (t.n !== i + 1 || !t.title) errs.push(`номер или название ${at}`);
+      if (!t.words.length) errs.push(`нет слов ${at}`);
+      t.rules.forEach((id) => { if (type.get(id) !== 'rule') errs.push(`правило ${id} ${at}`); });
+      t.words.forEach((id) => { if (type.get(id) !== 'words') errs.push(`слова ${id} ${at}`); });
+      if (new Set([...t.rules, ...t.words]).size !== t.rules.length + t.words.length) errs.push(`повтор ${at}`);
+    }));
+    expect(errs).toEqual([]);
+  });
+});
